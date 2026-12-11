@@ -1,0 +1,18 @@
+# ninja log v7
+100	806	8187049974886005	CMakeFiles/PadBridge.dir/src/app.rc.obj	eda1ac81d0324df2
+58	3380	8187079844641324	CMakeFiles/PadBridge.dir/src/annexb.cpp.obj	610f8ecfde9a8d87
+45	5482	8187079844504973	CMakeFiles/PadBridge.dir/src/plist.cpp.obj	23f046bed221b163
+40	4889	8187079844454283	CMakeFiles/PadBridge.dir/src/json.cpp.obj	abde4de328fef303
+49	7481	8187079844554968	CMakeFiles/PadBridge.dir/src/protocol.cpp.obj	a9e72d0f7a85d70f
+106	9013	8187079845124364	CMakeFiles/PadBridge.dir/src/input.cpp.obj	7cedfc6a7361b17c
+83	13172	8187079844898436	CMakeFiles/PadBridge.dir/src/capture.cpp.obj	e3557cacade4d54b
+76	13223	8187079844828360	CMakeFiles/PadBridge.dir/src/transport.cpp.obj	ca62611e92f668ce
+98	15008	8187079845041617	CMakeFiles/PadBridge.dir/src/virtual_display.cpp.obj	601081aab135555d
+69	15156	8187079844746498	CMakeFiles/PadBridge.dir/src/mdns.cpp.obj	172a3d072f519504
+114	14802	8187079845207186	CMakeFiles/PadBridge.dir/src/config.cpp.obj	3a47394f476b3f77
+62	8477	8187079844686435	CMakeFiles/PadBridge.dir/src/usbmux.cpp.obj	c7a6e29fe9500d0a
+91	10606	8187079844968531	CMakeFiles/PadBridge.dir/src/encoder.cpp.obj	bdb59551a8452429
+33	14777	8187079844394230	CMakeFiles/PadBridge.dir/src/main.cpp.obj	c71c534ce4737663
+132	14307	8187079845379115	CMakeFiles/PadBridge.dir/src/ui.cpp.obj	7032e2f001991192
+123	15203	8187079845290286	CMakeFiles/PadBridge.dir/src/session.cpp.obj	a5eeb223c8985d05
+15203	16383	8187079996096457	PadBridge.exe	2bc6c20ddefa0c71

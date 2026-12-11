@@ -1,0 +1,5 @@
+{
+    "cmake.environment": {
+        "PATH": "D:\\CLion 2026.1.2\\bin\\mingw\\bin;${env:PATH}"
+    }
+}

@@ -1,0 +1,98 @@
+[
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\main.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\main.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/main.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/main.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\json.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\json.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/json.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/json.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\plist.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\plist.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/plist.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/plist.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\protocol.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\protocol.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/protocol.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/protocol.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\annexb.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\annexb.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/annexb.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/annexb.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\usbmux.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\usbmux.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/usbmux.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/usbmux.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\mdns.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\mdns.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/mdns.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/mdns.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\transport.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\transport.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/transport.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/transport.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\capture.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\capture.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/capture.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/capture.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\encoder.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\encoder.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/encoder.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/encoder.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\virtual_display.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\virtual_display.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/virtual_display.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/virtual_display.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\input.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\input.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/input.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/input.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\config.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\config.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/config.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/config.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\session.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\session.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/session.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/session.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/src -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode -o CMakeFiles\\PadBridge.dir\\src\\ui.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\src\\ui.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/src/ui.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/ui.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\windres.exe\" -O coff -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -I C:/Users/PC/Desktop/ipad/src C:\\Users\\PC\\Desktop\\ipad\\src\\app.rc CMakeFiles\\PadBridge.dir\\src\\app.rc.obj",
+  "file": "C:/Users/PC/Desktop/ipad/src/app.rc",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/src/app.rc.obj"
+}
+]
