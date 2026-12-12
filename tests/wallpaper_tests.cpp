@@ -5,10 +5,10 @@ int main() {
     using namespace pb;
     config::AppSettings settings;
     settings.sync_wallpaper = false;
-    settings.video.fps = 75;
+    settings.video.fps = 45;
     settings.video.bitrate_mbps = 12;
     auto saved = config::AppSettings::from_json(settings.to_json());
-    if (saved.sync_wallpaper || saved.video.fps != 75 || saved.video.bitrate_mbps != 12 ||
+    if (saved.sync_wallpaper || saved.video.fps != 45 || saved.video.bitrate_mbps != 12 ||
         !config::AppSettings::from_json(json::Value::object()).sync_wallpaper) return 1;
 
     const wallpaper::Monitors monitors{L"primary", L"tablet", {}};

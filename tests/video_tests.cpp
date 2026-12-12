@@ -58,54 +58,59 @@ void check_negotiation() {
     using pb::protocol::negotiate_video;
     using pb::json::Value;
     Value hello = Value::object();
-    auto plan = negotiate_video(hello, 90);
-    check(plan.fps == 90 && !plan.display_max_fps && !plan.limits.max_fps,
-          "legacy receiver must keep requested FPS with unknown caps");
+    auto plan = negotiate_video(hello, 30);
+    check(plan.fps == 30 && !plan.display_max_fps && !plan.limits.max_fps,
+          "legacy receiver must keep a lower request with unknown caps");
+    check(negotiate_video(hello, 90).fps == 60, "enforce sender limit without receiver caps");
+
     hello["displayMaxFrameRate"] = 120;
-    check(negotiate_video(hello, 60).fps == 60, "do not exceed the user's limit");
-    hello["videoCaps"] = Value::array({Value::object({{"codec", "h264"}, {"maxFrameRate", 60},
-                                                   {"maxPixelsPerSecond", 2360 * 1640 * 60}})});
-    plan = negotiate_video(hello, 90);
-    check(plan.fps == 60 && plan.display_max_fps == 120 && plan.limits.max_fps == 60, "respect H.264 decode limit");
+    hello["videoCaps"] = Value::array({Value::object({{"codec", "h264"}, {"maxFrameRate", 30},
+                                                     {"maxPixelsPerSecond", 2360 * 1640 * 30}})});
+    plan = negotiate_video(hello, 60);
+    check(plan.fps == 30 && plan.display_max_fps == 120 && plan.limits.max_fps == 30,
+          "respect lower H.264 limit and preserve reported caps");
     auto size = pb::protocol::mirror_size(2360, 1640, plan.limits, std::nullopt, plan.fps);
     check(size == std::pair{2360, 1640}, "use negotiated FPS for pixel limit");
-    hello["displayMaxFrameRate"] = 30.0;
-    check(negotiate_video(hello, 90).fps == 30, "screen limit is tighter");
-    hello["displayMaxFrameRate"] = 0;
-    check(negotiate_video(hello, 90).fps == 60, "ignore invalid screen limit");
-
-    hello["displayMaxFrameRate"] = 60;
-    check(negotiate_video(hello, 120).fps == 60, "normal 120 FPS respects caps");
-    check(negotiate_video(hello, 90, true).fps == 60, "override only applies to 120 FPS");
-    plan = negotiate_video(hello, 120, true);
-    check(plan.fps == 120 && plan.display_max_fps == 60 && plan.limits.max_fps == 60,
-          "force 120 bypasses both rate caps, but retains them for diagnostics");
-    size = pb::protocol::mirror_size(2360, 1640, plan.limits, std::nullopt, plan.fps);
-    check(size.first < 2360 && size.first * size.second * plan.fps <= 2360 * 1640 * 60,
-          "force 120 must still honor the receiver pixel budget");
+    size = pb::protocol::mirror_size(2360, 1640, plan.limits, std::nullopt, 60);
+    check(size.first < 2360 && size.first * size.second * 60 <= 2360 * 1640 * 30,
+          "honor decoder pixel budget at 60 FPS");
 
     hello["videoCaps"] = Value::array({
         Value::object({{"codec", "h264"}, {"maxWidth", 3840}, {"maxHeight", 2160}, {"maxFrameRate", 60}}),
         Value::object({{"codec", "h264"}, {"maxWidth", 1920}, {"maxHeight", 1080}, {"maxFrameRate", 120}})});
     plan = negotiate_video(hello, 120);
-    check(plan.fps == 60 && plan.limits.max_w == 3840, "prefer larger profile at equal effective rate");
-    hello["displayMaxFrameRate"] = 120;
-    plan = negotiate_video(hello, 120);
-    check(plan.fps == 120 && plan.limits.max_w == 1920 && plan.limits.max_h == 1080,
-          "keep a supported 120 FPS profile and its own size limits together");
+    check(plan.fps == 60 && plan.limits.max_w == 3840 && plan.limits.max_fps == 60,
+          "apply the sender ceiling before choosing a receiver profile");
+    check(negotiate_video(hello, 30).fps == 30, "do not exceed a lower user setting");
+    hello["displayMaxFrameRate"] = 30.0;
+    check(negotiate_video(hello, 60).fps == 30, "screen limit is tighter");
+    hello["displayMaxFrameRate"] = 0;
+    check(negotiate_video(hello, 60).fps == 60, "ignore invalid screen limit");
 }
 
-void check_forced_setting() {
+void check_fps_settings() {
     using pb::config::VideoOptions;
     using pb::json::Value;
-    auto opts = VideoOptions::from_json(Value::object({{"fps", 120}}));
-    check(!opts.force_120, "old 120 FPS settings must never enable the override");
-    opts.force_120 = true;
-    check(opts.validate() && VideoOptions::from_json(opts.to_json()).force_120, "save forced mode");
-    opts.fps = 60;
-    check(!opts.validate() && !VideoOptions::from_json(opts.to_json()).force_120, "ignore stale override");
-    opts.fps = 121;
-    check(!VideoOptions::from_json(opts.to_json()).force_120, "clamping invalid settings must not enable forced mode");
+    check(VideoOptions{}.fps == 60, "default to 60 FPS");
+    for (int rate : {15, 30, 45, 60}) {
+        VideoOptions opts;
+        opts.fps = rate;
+        check(opts.validate() && VideoOptions::from_json(opts.to_json()).fps == rate, "preserve supported rates");
+    }
+    for (int rate : {14, 61, 90, 120}) {
+        VideoOptions opts;
+        opts.fps = rate;
+        check(!opts.validate(), "reject out-of-range requests");
+    }
+    for (int rate : {90, 120}) {
+        const auto opts = VideoOptions::from_json(Value::object({
+            {"fps", rate}, {"force_120", rate == 120}, {"resolution", "2360x1640"}, {"bitrate_mbps", 10}}));
+        check(opts.validate() && opts.fps == 60 && opts.resolution == "2360x1640" && opts.bitrate_mbps == 10,
+              "limit legacy high rates without losing unrelated settings");
+        check(!opts.to_json().contains("force_120"), "retire the legacy override when saving");
+    }
+    auto stale = VideoOptions::from_json(Value::object({{"fps", 30}, {"force_120", true}}));
+    check(stale.fps == 30, "ignore a stale override on a lower rate");
 }
 
 void check_status() {
@@ -113,7 +118,7 @@ void check_status() {
     rs.state = "streaming";
     rs.endpoint_label = "Wi-Fi (192.168.1.25:9000)";
     rs.reconnect_count = 3;
-    rs.requested_fps = rs.target_fps = 90;
+    rs.requested_fps = rs.target_fps = 60;
     rs.timings = {25.7, 10.98, 27.25, 0.45, 0.07, 48.25};
     pb::ui::Dashboard dashboard;
     dashboard.update(rs);
@@ -122,28 +127,26 @@ void check_status() {
     check(dashboard.values[3] == L"0.07" && dashboard.values[4] == L"0.45", "queue vs send order");
     check(dashboard.headline.ends_with(L"192.168.1.25") && dashboard.details.find(L":9000") != std::wstring::npos,
           "preserve full endpoint in details");
-    rs.timings.actual_fps = 89.7;
+    rs.timings.actual_fps = 59.7;
     dashboard.update(rs);
     check(!dashboard.warning && dashboard.slow_column == -1, "clear bottleneck");
-    rs.requested_fps = 120;
-    rs.target_fps = 60;
-    rs.display_max_fps = 120;
-    rs.h264_max_fps = 60;
+    rs.target_fps = 30;
+    rs.timings.actual_fps = 29.9;
+    rs.display_max_fps = 60;
+    rs.h264_max_fps = 30;
     dashboard.update(rs);
-    check(dashboard.hint.find(L"120 Hz") != std::wstring::npos && dashboard.hint.find(L"H.264 60 FPS") != std::wstring::npos,
+    check(dashboard.hint.find(L"60 Hz") != std::wstring::npos && dashboard.hint.find(L"H.264 30 FPS") != std::wstring::npos,
           "distinguish panel and decoder ceilings");
-    rs.force_120 = true;
-    rs.target_fps = 120;
-    rs.display_max_fps = rs.capture_refresh_hz = 60;
+    rs.target_fps = 60;
+    rs.h264_max_fps = 60;
+    rs.capture_refresh_hz = 30;
     rs.timings.actual_fps = 54.8;
     dashboard.update(rs);
-    check(dashboard.warning && dashboard.hint.find(L"强制 120 FPS") != std::wstring::npos &&
-          dashboard.hint.find(L"60 Hz") != std::wstring::npos && dashboard.values[0] == L"54.8" &&
-          dashboard.details.find(L"画面可能重复") != std::wstring::npos, "forced target must not mask real FPS or caps");
+    check(dashboard.values[0] == L"54.8" && dashboard.details.find(L"画面可能重复") != std::wstring::npos,
+          "show actual FPS and warn when the source display is slower");
     rs.state = "off";
     dashboard.update(rs);
-    check(dashboard.warning && dashboard.hint.find(L"丢帧") != std::wstring::npos, "warn before forced connection");
-    rs.force_120 = false;
+    check(!dashboard.warning && !dashboard.live, "no stale warning while disconnected");
     rs.state = "reconnecting";
     rs.message = std::string(500, 'Z');
     dashboard.update(rs);
@@ -166,6 +169,6 @@ int main() {
     check_frame(converter, 3840, 2160, 1920, 1080);
     check_frame(converter, 1640, 2360, 1640, 2358);
     check_negotiation();
-    check_forced_setting();
+    check_fps_settings();
     check_status();
 }

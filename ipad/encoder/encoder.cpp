@@ -435,8 +435,8 @@ private:
             fed = true;
         }
 
-        // A Sleep(1) can outlast an entire 90 Hz frame. Bound polling by elapsed
-        // time, not iteration count, and don't change the global timer resolution.
+        // Sleep(1) can overshoot. Bound polling by elapsed time without
+        // changing the global timer resolution.
         using namespace std::chrono;
         const auto start = steady_clock::now();
         while (steady_clock::now() - start < milliseconds(250)) {

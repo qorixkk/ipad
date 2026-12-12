@@ -12,9 +12,8 @@ namespace pb::config {
 
 struct VideoOptions {
     std::string resolution = "native"; // "native" or "WxH" (width multiple of 8, height even, 320..3840)
-    int fps = 60;                      // 15..120
+    int fps = 60;                      // 15..60
     int bitrate_mbps = 0;              // 0 = auto (USB 24 Mbps, Wi-Fi 10 Mbps), or 1..50
-    bool force_120 = false;            // Explicit sender override, distinct from negotiated 120 FPS.
 
     bool validate(std::string* err = nullptr) const;
     std::optional<std::pair<int, int>> custom_size() const;

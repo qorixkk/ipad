@@ -604,7 +604,7 @@ std::string build_vdd_settings_xml() {
         const std::pair<int, int> orientations[] = {{w, h}, {h, w}};
         for (auto [ow, oh] : orientations) {
             xml += "    <resolution><width>" + std::to_string(ow) + "</width><height>" + std::to_string(oh) +
-                   "</height><refresh_rate>60</refresh_rate><refresh_rate>90</refresh_rate><refresh_rate>120</refresh_rate></resolution>\n";
+                   "</height><refresh_rate>60</refresh_rate></resolution>\n";
         }
     }
     xml +=
@@ -686,7 +686,7 @@ bool install_or_repair_driver(bool interactive, std::string* err) {
     auto dir = install_dir();
     std::filesystem::create_directories(dir, ec);
 
-    // Write 60/90/120Hz iPad native resolution vdd_settings.xml if not present
+    // Use 60 Hz for new virtual displays. Leave existing driver settings intact.
     auto xml_path = dir / L"vdd_settings.xml";
     if (!std::filesystem::exists(xml_path, ec)) {
         std::ofstream ofs(xml_path, std::ios::binary | std::ios::trunc);

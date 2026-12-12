@@ -209,8 +209,7 @@ DecodeLimits decode_limits(const json::Value& hello, int target_fps) {
             if (!entry.is_object() || entry.get("codec").as_string() != "h264") continue;
             double ew = pos_num(entry.get("maxWidth")).value_or(1e9);
             double eh = pos_num(entry.get("maxHeight")).value_or(1e9);
-            // A smaller 120 FPS profile can coexist with a larger 60 FPS
-            // profile. Keep all limits from a single advertised profile.
+            // Prefer larger frames when profiles offer the same effective rate.
             const auto rate = frame_rate(entry.get("maxFrameRate")).value_or(target_fps);
             const auto score = std::pair{std::min(target_fps, rate), ew * eh};
             if (!best || score > best_score) {
@@ -228,14 +227,13 @@ DecodeLimits decode_limits(const json::Value& hello, int target_fps) {
     return lim;
 }
 
-VideoPlan negotiate_video(const json::Value& hello, int requested_fps, bool force_120) {
+VideoPlan negotiate_video(const json::Value& hello, int requested_fps) {
     VideoPlan plan;
     plan.display_max_fps = frame_rate(hello.get("displayMaxFrameRate"));
-    const bool forced = force_120 && requested_fps == 120;
-    plan.fps = std::max(1, requested_fps);
-    if (!forced && plan.display_max_fps) plan.fps = std::min(plan.fps, *plan.display_max_fps);
+    plan.fps = std::clamp(requested_fps, 1, MAX_SENDER_FPS);
+    if (plan.display_max_fps) plan.fps = std::min(plan.fps, *plan.display_max_fps);
     plan.limits = decode_limits(hello, plan.fps);
-    if (!forced && plan.limits.max_fps) plan.fps = std::min(plan.fps, *plan.limits.max_fps);
+    if (plan.limits.max_fps) plan.fps = std::min(plan.fps, *plan.limits.max_fps);
     return plan;
 }
 

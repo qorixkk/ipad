@@ -64,9 +64,6 @@ void Dashboard::update(const session::RuntimeStatus& rs) {
         if (rs.state != "off" && !rs.message.empty()) {
             source = utf8_to_wide(rs.message);
             hint = L"请保持 OpenDisplay 在前台，或点击此处查看连接详情。";
-        } else if (rs.force_120) {
-            warning = true;
-            hint = L"强制 120 FPS 会忽略接收端帧率上限，可能丢帧或增加延迟。60 Hz 屏幕仍以 60 Hz 刷新。";
         }
         details = headline + L"  " + endpoint + L"\n\n" + source + L"\n" + hint;
         return;
@@ -113,17 +110,13 @@ void Dashboard::update(const session::RuntimeStatus& rs) {
                       (rs.display_max_fps ? std::to_wstring(*rs.display_max_fps) + L" Hz" : L"未报告") +
                       L"  ·  H.264 " + (rs.h264_max_fps ? std::to_wstring(*rs.h264_max_fps) + L" FPS" : L"未报告");
     const auto performance = hint;
-    if (rs.force_120) {
-        warning = true;
-        hint = L"强制 120 FPS    ·    " + caps + L"    ·    可能丢帧或增加延迟";
-    } else if (rs.target_fps < rs.requested_fps && !warning) {
+    if (rs.target_fps < rs.requested_fps && !warning) {
         hint = caps + L"    ·    发送目标 " + std::to_wstring(rs.target_fps) + L" FPS";
     }
     details = L"正在串流    " + endpoint + L"\n\n接收端：" + receiver + L"\n源屏幕：" + utf8_to_wide(rs.capture_monitor) + L"  " +
               pixels(rs.capture_w, rs.capture_h) + L"  " + std::to_wstring(rs.capture_refresh_hz) + L" Hz" +
               L"\n传输目标：" + stream + L"\n采集与编码：" + pipeline +
-              L"\n设置帧率：" + (rs.force_120 ? L"强制 " : L"") + std::to_wstring(rs.requested_fps) + L" FPS\n" + caps;
-    if (rs.force_120) details += L"\n强制模式仅提高电脑发送目标。屏幕刷新率不变，可能丢帧或增加延迟。";
+              L"\n设置帧率：" + std::to_wstring(rs.requested_fps) + L" FPS\n" + caps;
     if (rs.capture_refresh_hz > 0 && rs.capture_refresh_hz + 1 < rs.target_fps) {
         details += L"\n源屏幕刷新率低于发送目标，画面可能重复。";
     }

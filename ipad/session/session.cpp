@@ -80,7 +80,6 @@ void StreamController::publish(RuntimeStatus st) {
         {"stream_size", json::Value::array({st.stream_w, st.stream_h})},
         {"requested_fps", st.requested_fps},
         {"target_fps", st.target_fps},
-        {"force_120", st.force_120},
         {"display_max_fps", st.display_max_fps ? json::Value(*st.display_max_fps) : json::Value(nullptr)},
         {"h264_max_fps", st.h264_max_fps ? json::Value(*st.h264_max_fps) : json::Value(nullptr)},
         {"bitrate_kbps", st.bitrate_kbps},
@@ -234,7 +233,6 @@ StreamController::SessionEnd StreamController::run_connected_session(transport::
         st.stream_h = current_stream_size.second;
         st.requested_fps = settings.video.fps;
         st.target_fps = video.fps;
-        st.force_120 = settings.video.force_120;
         st.display_max_fps = video.display_max_fps;
         st.h264_max_fps = video.limits.max_fps;
         st.bitrate_kbps = settings.video.effective_bitrate_kbps(conn.active_mode);
@@ -310,7 +308,7 @@ StreamController::SessionEnd StreamController::run_connected_session(transport::
                 break;
             }
 
-            const auto plan = protocol::negotiate_video(hello, settings.video.fps, settings.video.force_120);
+            const auto plan = protocol::negotiate_video(hello, settings.video.fps);
             if (vdd_session) {
                 auto wanted = settings.video.custom_size().value_or(*panel);
                 // Match iPad portrait/landscape orientation if using custom landscape bound
@@ -347,7 +345,7 @@ StreamController::SessionEnd StreamController::run_connected_session(transport::
                            cursor_scale != current_cursor_scale ||
                            plan.fps != video.fps;
 
-            // The receiver can update its caps while the forced rate stays unchanged.
+            // The receiver can update its caps without changing the target rate.
             video = plan;
             current_mon = target_mon;
 

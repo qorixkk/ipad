@@ -14,6 +14,7 @@ constexpr uint32_t MAX_INBOUND = (1u << 20);  // 1 MiB
 constexpr uint32_t MAX_CONTROL = 32768u;
 constexpr int SENDER_PV = 3;      // Supports pv 1..3 (including Apple Pencil pv=3)
 constexpr int SENDER_MIN_PV = 1;
+constexpr int MAX_SENDER_FPS = 60;
 
 struct DecodeLimits {
     std::optional<int> max_w;
@@ -64,9 +65,8 @@ json::Value decode_control(const std::vector<uint8_t>& payload);
 
 std::optional<std::pair<int, int>> panel_pixels(const json::Value& hello);
 DecodeLimits decode_limits(const json::Value& hello, int target_fps = 1);
-// Force mode overrides only frame-rate limits. Keep the selected H.264
-// profile's resolution and pixel-throughput limits for mirror_size().
-VideoPlan negotiate_video(const json::Value& hello, int requested_fps, bool force_120 = false);
+// Cap the sender before choosing the matching H.264 profile.
+VideoPlan negotiate_video(const json::Value& hello, int requested_fps);
 
 bool validate_hello(const json::Value& hello, const std::string& expected_id, std::string* err = nullptr);
 

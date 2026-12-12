@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "protocol.hpp"
 
 #include <windows.h>
 #include <shlobj.h>
@@ -50,12 +51,8 @@ bool VideoOptions::validate(std::string* err) const {
             return false;
         }
     }
-    if (fps < 15 || fps > 120) {
-        if (err) *err = "目标帧率须在 15 ~ 120 FPS 之间。";
-        return false;
-    }
-    if (force_120 && fps != 120) {
-        if (err) *err = "强制发送模式仅适用于 120 FPS。";
+    if (fps < 15 || fps > protocol::MAX_SENDER_FPS) {
+        if (err) *err = "目标帧率须在 15 ~ 60 FPS 之间。";
         return false;
     }
     if (bitrate_mbps < 0 || bitrate_mbps > 50) {
@@ -81,7 +78,6 @@ json::Value VideoOptions::to_json() const {
     return json::Value::object({
         {"resolution", resolution},
         {"fps", fps},
-        {"force_120", force_120},
         {"bitrate_mbps", bitrate_mbps}
     });
 }
@@ -92,8 +88,8 @@ VideoOptions VideoOptions::from_json(const json::Value& v) {
     if (v.get("resolution").is_string()) opt.resolution = v.get("resolution").as_string();
     if (v.get("fps").is_int()) {
         const auto saved_fps = v.get("fps").as_int();
-        opt.fps = static_cast<int>(std::clamp<int64_t>(saved_fps, 15, 120));
-        opt.force_120 = saved_fps == 120 && v.get("force_120").as_bool();
+        // Accept older settings without reviving a retired high-rate preset.
+        opt.fps = static_cast<int>(std::clamp<int64_t>(saved_fps, 15, protocol::MAX_SENDER_FPS));
     }
     if (v.get("bitrate_mbps").is_int()) opt.bitrate_mbps = std::clamp(static_cast<int>(v.get("bitrate_mbps").as_int()), 0, 50);
     if (!opt.validate(nullptr)) opt.resolution = "native";

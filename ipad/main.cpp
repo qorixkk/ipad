@@ -18,6 +18,7 @@
 #include <ws2tcpip.h>
 
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -89,10 +90,9 @@ void print_help() {
         "      --sync-wallpaper on|off          自动扩展屏跟随主屏壁纸（默认 on）\n"
         "      --monitor auto|\\\\.\\DISPLAY2      使用自动虚拟屏或指定已有副屏\n"
         "      --resolution native|<宽x高>      分辨率（默认 native）\n"
-        "      --fps <15..120>                  按接收端上限协商帧率，并关闭强制模式\n"
-        "      --force-120                      强制以 120 FPS 为发送目标，可能丢帧或增加延迟\n"
+        "      --fps <15..60>                   目标帧率（默认 60 FPS，按接收端上限协商）\n"
         "      --bitrate <0..50>                码率 Mbps（0=自动：USB 24M / Wi-Fi 10M）\n"
-        "  PadBridge.exe --self-test [--force-120]  运行协议、双通道回环、抓屏编码与帧率自检\n"
+        "  PadBridge.exe --self-test            运行协议、双通道回环、抓屏编码与帧率自检\n"
     );
 }
 
@@ -181,7 +181,7 @@ int cmd_doctor() {
     return 0;
 }
 
-int cmd_self_test(bool force_120) {
+int cmd_self_test() {
     cli_print("=== PadBridge C++ 自动化回环自检 (--self-test) ===\n");
 
     // 1. JSON + XML Plist round-trip test
@@ -265,9 +265,8 @@ int cmd_self_test(bool force_120) {
 
         std::atomic<bool> got_welcome{false};
         int configured_fps = 0;
-        double measured_fps = 0;
-        const int expected_fps = force_120 ? 120 : 60;
-        const int frame_goal = force_120 ? 128 : 8;
+        constexpr int expected_fps = 60;
+        constexpr int frame_goal = 8;
         std::atomic<int> video_frames_rx{0};
         std::atomic<int> idr_frames_rx{0};
         std::atomic<bool> stop_flag{false};
@@ -302,7 +301,6 @@ int cmd_self_test(bool force_120) {
             pb::transport::send_all(client, hello.data(), hello.size());
 
             pb::protocol::Deframer deframer;
-            std::chrono::steady_clock::time_point warmup_end;
             uint8_t buf[65536];
             while (!stop_flag.load()) {
                 int n = recv(client, reinterpret_cast<char*>(buf), sizeof(buf), 0);
@@ -337,12 +335,7 @@ int cmd_self_test(bool force_120) {
                                         ++idr_frames_rx;
                                     }
                                 }
-                                if (cnt == 8) warmup_end = std::chrono::steady_clock::now();
                                 if (cnt >= frame_goal) {
-                                    if (cnt > 8) {
-                                        const auto elapsed = std::chrono::steady_clock::now() - warmup_end;
-                                        measured_fps = (cnt - 8) / std::chrono::duration<double>(elapsed).count();
-                                    }
                                     stop_flag.store(true);
                                     break;
                                 }
@@ -382,8 +375,6 @@ int cmd_self_test(bool force_120) {
         cfg.transport_mode = pb::transport::Mode::Auto;
         cfg.display_mode = "mirror";
         cfg.video.resolution = "1280x720";
-        cfg.video.fps = 120;
-        cfg.video.force_120 = force_120;
         cfg.video.bitrate_mbps = 8;
 
         pb::config::LayoutHistory lh(std::filesystem::path{});
@@ -400,8 +391,8 @@ int cmd_self_test(bool force_120) {
             [&](const pb::session::RuntimeStatus& st) {
                 if (!st.capture_backend.empty()) cap_backend = st.capture_backend;
                 if (!st.encoder_name.empty()) enc_name = st.encoder_name;
-                rate_status_ok = st.requested_fps == 120 && st.target_fps == expected_fps &&
-                                 st.force_120 == force_120 && st.display_max_fps == 60 && st.h264_max_fps == 60;
+                rate_status_ok = st.requested_fps == expected_fps && st.target_fps == expected_fps &&
+                                 st.display_max_fps == 60 && st.h264_max_fps == 60;
             },
             &sess_err);
 
@@ -421,11 +412,6 @@ int cmd_self_test(bool force_120) {
                   ") -> OpenDisplay 视频流回环验证通过 (收帧=" + std::to_string(video_frames_rx.load()) +
                   ", IDR=" + std::to_string(idr_frames_rx.load()) + ", 模拟上限=60 FPS, 目标=" +
                   std::to_string(configured_fps) + " FPS)\n");
-        if (force_120) {
-            char line[160];
-            std::snprintf(line, sizeof(line), "        本机回环实测 %.1f FPS（不含 iPad 解码与显示）\n", measured_fps);
-            cli_print(line);
-        }
     }
 
     // 5. Mock usbmuxd server test: verify Mode::Auto prioritizes USB tunnel when iPad is plugged in!
@@ -554,14 +540,19 @@ int run_cli_stream(const std::vector<std::string>& args) {
         else if (a == "--monitor") settings.monitor = next_val();
         else if (a == "--resolution") settings.video.resolution = next_val();
         else if (a == "--fps") {
-            settings.video.fps = std::atoi(next_val().c_str());
-            settings.video.force_120 = false;
-        }
-        else if (a == "--force-120") {
-            settings.video.fps = 120;
-            settings.video.force_120 = true;
+            const auto value = next_val();
+            const auto end = value.data() + value.size();
+            const auto result = std::from_chars(value.data(), end, settings.video.fps);
+            if (result.ec != std::errc{} || result.ptr != end) {
+                cli_print("参数错误：--fps 需要 15 到 60 之间的整数。\n");
+                return 1;
+            }
         }
         else if (a == "--bitrate") settings.video.bitrate_mbps = std::atoi(next_val().c_str());
+        else {
+            cli_print("不支持的串流参数：" + a + "。请使用 --help 查看可用选项。\n");
+            return 1;
+        }
     }
 
     std::string err;
@@ -579,12 +570,12 @@ int run_cli_stream(const std::vector<std::string>& args) {
     ctrl.set_callback([&](const pb::session::RuntimeStatus& st) {
         char line[512];
         std::snprintf(line, sizeof(line),
-                      "[%s] %s | %dx%d -> %dx%d | FPS=%.1f/%d%s (cap=%.2fms enc=%.2fms snd=%.2fms) | %s\n",
+                      "[%s] %s | %dx%d -> %dx%d | FPS=%.1f/%d (cap=%.2fms enc=%.2fms snd=%.2fms) | %s\n",
                       st.state.c_str(),
                       st.endpoint_label.empty() ? "-" : st.endpoint_label.c_str(),
                       st.capture_w, st.capture_h,
                       st.stream_w, st.stream_h,
-                      st.timings.actual_fps, st.target_fps, st.force_120 ? " (强制)" : "",
+                      st.timings.actual_fps, st.target_fps,
                       st.timings.capture_avg_ms,
                       st.timings.encode_avg_ms,
                       st.timings.send_avg_ms,
@@ -641,7 +632,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     if (cmd == "discover") return cmd_discover();
     if (cmd == "encoder-test") return cmd_encoder_test();
     if (cmd == "doctor") return cmd_doctor();
-    if (cmd == "--self-test") return cmd_self_test(args.size() > 2 && args[2] == "--force-120");
+    if (cmd == "--self-test") {
+        if (args.size() != 2) {
+            cli_print("参数错误：--self-test 无需其他参数。\n");
+            return 1;
+        }
+        return cmd_self_test();
+    }
     if (cmd == "status") {
         auto st = pb::config::read_json_file(pb::config::state_path());
         cli_print(st.dump(true) + "\n");

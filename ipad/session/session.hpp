@@ -31,7 +31,6 @@ struct RuntimeStatus {
     int stream_h = 0;
     int requested_fps = 0;
     int target_fps = 0;
-    bool force_120 = false;
     std::optional<int> display_max_fps;
     std::optional<int> h264_max_fps;
     int bitrate_kbps = 0;
