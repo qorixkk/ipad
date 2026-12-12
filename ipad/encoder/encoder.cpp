@@ -1,5 +1,8 @@
 #include "encoder.hpp"
 #include "annexb.hpp"
+#include "nv12.hpp"
+#include "high_res_timer.hpp"
+#include "win_text.hpp"
 
 #include <windows.h>
 #include <mfapi.h>
@@ -10,11 +13,15 @@
 #include <strmif.h>
 
 #include <algorithm>
-#include <cstring>
+#include <chrono>
+#include <atomic>
+#include <new>
 
 namespace pb::encoder {
 
 namespace {
+
+using pb::win::wide_to_utf8;
 
 // Explicit GUID definitions so we never depend on platform-specific codecapi.lib definitions in MinGW.
 const GUID kCODECAPI_AVLowLatencyMode =
@@ -27,9 +34,9 @@ const GUID kCODECAPI_AVEncCommonMeanBitRate =
     {0xf7222374, 0x2144, 0x4815, {0xb5, 0x50, 0xa3, 0x7f, 0x8e, 0x12, 0xee, 0x52}};
 const GUID kCODECAPI_AVEncMPVGOPSize =
     {0x95f31b26, 0x95a4, 0x41aa, {0x93, 0x03, 0x24, 0x6a, 0x7f, 0xc6, 0xee, 0xf1}};
-// Official Microsoft GUID for CODECAPI_AVEncVideoForceKeyFrame: {398c1b98-8353-475a-9ef2-8f265d263ead}
+// Official Microsoft GUID for CODECAPI_AVEncVideoForceKeyFrame: {398c1b98-8353-475a-9ef2-8f265d260345}
 const GUID kForceKeyFrameGuid =
-    {0x398c1b98, 0x8353, 0x475a, {0x9e, 0xf2, 0x8f, 0x26, 0x5d, 0x26, 0x3e, 0xad}};
+    {0x398c1b98, 0x8353, 0x475a, {0x9e, 0xf2, 0x8f, 0x26, 0x5d, 0x26, 0x03, 0x45}};
 // IID_ICodecAPI: {901db4c7-31ce-41a2-85dc-8fa0bf41b8da}
 const GUID kIID_ICodecAPI =
     {0x901db4c7, 0x31ce, 0x41a2, {0x85, 0xdc, 0x8f, 0xa0, 0xbf, 0x41, 0xb8, 0xda}};
@@ -64,14 +71,64 @@ struct ComPtr {
     explicit operator bool() const { return ptr != nullptr; }
 };
 
-std::string wide_to_utf8(const wchar_t* ws) {
-    if (!ws || !*ws) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 1) return {};
-    std::string out(static_cast<size_t>(len - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), len, nullptr, nullptr);
-    return out;
-}
+// One spare allocation per encoder. A transform can hold a buffer even after
+// releasing its sample, so recycle only on the last IMFMediaBuffer::Release.
+// The shared slot outlives the encoder if an asynchronous MFT is still draining.
+struct BufferSlot {
+    std::atomic<IMFMediaBuffer*> spare{nullptr};
+    ~BufferSlot() {
+        if (auto* buf = spare.load()) buf->Release();
+    }
+};
+
+class InputBuffer final : public IMFMediaBuffer {
+public:
+    static HRESULT acquire(const std::shared_ptr<BufferSlot>& slot, DWORD bytes, ComPtr<IMFMediaBuffer>& out) {
+        ComPtr<IMFMediaBuffer> storage;
+        storage.ptr = slot->spare.exchange(nullptr);
+        if (!storage) {
+            HRESULT hr = MFCreateMemoryBuffer(bytes, storage.put());
+            if (FAILED(hr)) return hr;
+        }
+        auto* wrapper = new (std::nothrow) InputBuffer(slot, std::move(storage));
+        if (!wrapper) return E_OUTOFMEMORY;
+        *out.put() = wrapper;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** result) override {
+        if (!result) return E_POINTER;
+        *result = nullptr;
+        if (iid != IID_IUnknown && iid != __uuidof(IMFMediaBuffer)) return E_NOINTERFACE;
+        *result = static_cast<IMFMediaBuffer*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG count = --refs_;
+        if (!count) delete this;
+        return count;
+    }
+    HRESULT STDMETHODCALLTYPE Lock(BYTE** data, DWORD* capacity, DWORD* length) override {
+        return storage_->Lock(data, capacity, length);
+    }
+    HRESULT STDMETHODCALLTYPE Unlock() override { return storage_->Unlock(); }
+    HRESULT STDMETHODCALLTYPE GetCurrentLength(DWORD* n) override { return storage_->GetCurrentLength(n); }
+    HRESULT STDMETHODCALLTYPE SetCurrentLength(DWORD n) override { return storage_->SetCurrentLength(n); }
+    HRESULT STDMETHODCALLTYPE GetMaxLength(DWORD* n) override { return storage_->GetMaxLength(n); }
+
+private:
+    InputBuffer(std::shared_ptr<BufferSlot> slot, ComPtr<IMFMediaBuffer> storage)
+        : slot_(std::move(slot)), storage_(std::move(storage)) {}
+    ~InputBuffer() {
+        // Publish our allocation and release the displaced spare, if any.
+        storage_.ptr = slot_->spare.exchange(storage_.ptr);
+    }
+    std::atomic<ULONG> refs_{1};
+    std::shared_ptr<BufferSlot> slot_;
+    ComPtr<IMFMediaBuffer> storage_;
+};
 
 void set_codec_uint32(ICodecAPI* api, const GUID& guid, uint32_t val) {
     if (!api) return;
@@ -87,94 +144,6 @@ void set_codec_bool(ICodecAPI* api, const GUID& guid, bool val) {
     v.vt = VT_BOOL;
     v.boolVal = val ? VARIANT_TRUE : VARIANT_FALSE;
     api->SetValue(&guid, &v);
-}
-
-// Fast BT.709 integer BGRA -> NV12 conversion (with nearest/bilinear downscale when src != dst).
-void convert_bgra_to_nv12(const uint8_t* src,
-                          int src_w,
-                          int src_h,
-                          uint8_t* dst_nv12,
-                          int dst_w,
-                          int dst_h) {
-    uint8_t* y_plane = dst_nv12;
-    uint8_t* uv_plane = dst_nv12 + static_cast<size_t>(dst_w) * dst_h;
-
-    if (src_w == dst_w && src_h == dst_h) {
-        for (int y = 0; y < dst_h; y += 2) {
-            const uint8_t* row0 = src + static_cast<size_t>(y) * dst_w * 4;
-            const uint8_t* row1 = src + static_cast<size_t>(y + 1) * dst_w * 4;
-            uint8_t* y_out0 = y_plane + static_cast<size_t>(y) * dst_w;
-            uint8_t* y_out1 = y_plane + static_cast<size_t>(y + 1) * dst_w;
-            uint8_t* uv_out = uv_plane + static_cast<size_t>(y / 2) * dst_w;
-
-            for (int x = 0; x < dst_w; x += 2) {
-                const uint8_t* p00 = row0 + x * 4;
-                const uint8_t* p01 = p00 + 4;
-                const uint8_t* p10 = row1 + x * 4;
-                const uint8_t* p11 = p10 + 4;
-
-                int b00 = p00[0], g00 = p00[1], r00 = p00[2];
-                int b01 = p01[0], g01 = p01[1], r01 = p01[2];
-                int b10 = p10[0], g10 = p10[1], r10 = p10[2];
-                int b11 = p11[0], g11 = p11[1], r11 = p11[2];
-
-                // Studio-range BT.709 Y = ((47*R + 157*G + 16*B + 128) >> 8) + 16
-                y_out0[x]     = static_cast<uint8_t>(((47 * r00 + 157 * g00 + 16 * b00 + 128) >> 8) + 16);
-                y_out0[x + 1] = static_cast<uint8_t>(((47 * r01 + 157 * g01 + 16 * b01 + 128) >> 8) + 16);
-                y_out1[x]     = static_cast<uint8_t>(((47 * r10 + 157 * g10 + 16 * b10 + 128) >> 8) + 16);
-                y_out1[x + 1] = static_cast<uint8_t>(((47 * r11 + 157 * g11 + 16 * b11 + 128) >> 8) + 16);
-
-                int r_avg = (r00 + r01 + r10 + r11 + 2) >> 2;
-                int g_avg = (g00 + g01 + g10 + g11 + 2) >> 2;
-                int b_avg = (b00 + b01 + b10 + b11 + 2) >> 2;
-
-                int u = ((-26 * r_avg - 87 * g_avg + 112 * b_avg + 128) >> 8) + 128;
-                int v = ((112 * r_avg - 102 * g_avg - 10 * b_avg + 128) >> 8) + 128;
-                uv_out[x]     = static_cast<uint8_t>(std::clamp(u, 0, 255));
-                uv_out[x + 1] = static_cast<uint8_t>(std::clamp(v, 0, 255));
-            }
-        }
-        return;
-    }
-
-    // Scaled path (e.g., mirror 4K monitor to 1080p/1440p iPad limit)
-    for (int y = 0; y < dst_h; y += 2) {
-        int sy0 = std::min(src_h - 1, (y * src_h) / dst_h);
-        int sy1 = std::min(src_h - 1, ((y + 1) * src_h) / dst_h);
-        const uint8_t* row0 = src + static_cast<size_t>(sy0) * src_w * 4;
-        const uint8_t* row1 = src + static_cast<size_t>(sy1) * src_w * 4;
-        uint8_t* y_out0 = y_plane + static_cast<size_t>(y) * dst_w;
-        uint8_t* y_out1 = y_plane + static_cast<size_t>(y + 1) * dst_w;
-        uint8_t* uv_out = uv_plane + static_cast<size_t>(y / 2) * dst_w;
-
-        for (int x = 0; x < dst_w; x += 2) {
-            int sx0 = std::min(src_w - 1, (x * src_w) / dst_w);
-            int sx1 = std::min(src_w - 1, ((x + 1) * src_w) / dst_w);
-            const uint8_t* p00 = row0 + sx0 * 4;
-            const uint8_t* p01 = row0 + sx1 * 4;
-            const uint8_t* p10 = row1 + sx0 * 4;
-            const uint8_t* p11 = row1 + sx1 * 4;
-
-            int b00 = p00[0], g00 = p00[1], r00 = p00[2];
-            int b01 = p01[0], g01 = p01[1], r01 = p01[2];
-            int b10 = p10[0], g10 = p10[1], r10 = p10[2];
-            int b11 = p11[0], g11 = p11[1], r11 = p11[2];
-
-            y_out0[x]     = static_cast<uint8_t>(((47 * r00 + 157 * g00 + 16 * b00 + 128) >> 8) + 16);
-            y_out0[x + 1] = static_cast<uint8_t>(((47 * r01 + 157 * g01 + 16 * b01 + 128) >> 8) + 16);
-            y_out1[x]     = static_cast<uint8_t>(((47 * r10 + 157 * g10 + 16 * b10 + 128) >> 8) + 16);
-            y_out1[x + 1] = static_cast<uint8_t>(((47 * r11 + 157 * g11 + 16 * b11 + 128) >> 8) + 16);
-
-            int r_avg = (r00 + r01 + r10 + r11 + 2) >> 2;
-            int g_avg = (g00 + g01 + g10 + g11 + 2) >> 2;
-            int b_avg = (b00 + b01 + b10 + b11 + 2) >> 2;
-
-            int u = ((-26 * r_avg - 87 * g_avg + 112 * b_avg + 128) >> 8) + 128;
-            int v = ((112 * r_avg - 102 * g_avg - 10 * b_avg + 128) >> 8) + 128;
-            uv_out[x]     = static_cast<uint8_t>(std::clamp(u, 0, 255));
-            uv_out[x + 1] = static_cast<uint8_t>(std::clamp(v, 0, 255));
-        }
-    }
 }
 
 class MftEncoder final : public IH264Encoder {
@@ -312,7 +281,6 @@ public:
         mft_->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
         mft_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
 
-        nv12_buf_.resize(static_cast<size_t>(w_) * h_ * 3 / 2);
         return true;
     }
 
@@ -330,7 +298,11 @@ public:
                      std::vector<EncodedPacket>& out_packets,
                      std::string* err) override {
         out_packets.clear();
-        convert_bgra_to_nv12(bgra, src_w, src_h, nv12_buf_.data(), w_, h_);
+        if (!bgra || src_w <= 0 || src_h <= 0) {
+            if (err) *err = "无效的 BGRA 输入帧。";
+            return false;
+        }
+        converter_.prepare(src_w, w_);
 
         if (force_idr_ && codec_api_) {
             set_codec_uint32(codec_api_.ptr, kForceKeyFrameGuid, 1);
@@ -338,7 +310,7 @@ public:
         }
 
         ComPtr<IMFSample> in_sample;
-        if (!create_nv12_sample(in_sample, err)) return false;
+        if (!create_nv12_sample(bgra, src_w, src_h, in_sample, err)) return false;
 
         if (is_async_ && event_gen_) {
             return encode_async_event_driven(in_sample.ptr, out_packets, err);
@@ -360,23 +332,26 @@ private:
         }
     }
 
-    bool create_nv12_sample(ComPtr<IMFSample>& sample, std::string* err) {
+    bool create_nv12_sample(const uint8_t* bgra, int src_w, int src_h,
+                            ComPtr<IMFSample>& sample, std::string* err) {
         if (FAILED(MFCreateSample(sample.put()))) {
             if (err) *err = "MFCreateSample 失败。";
             return false;
         }
         ComPtr<IMFMediaBuffer> buf;
-        if (FAILED(MFCreateMemoryBuffer(static_cast<DWORD>(nv12_buf_.size()), buf.put()))) {
+        const DWORD size = static_cast<DWORD>(static_cast<size_t>(w_) * h_ * 3 / 2);
+        if (FAILED(InputBuffer::acquire(input_slot_, size, buf))) {
             if (err) *err = "MFCreateMemoryBuffer 失败。";
             return false;
         }
         BYTE* dst = nullptr;
         if (FAILED(buf->Lock(&dst, nullptr, nullptr))) return false;
-        std::memcpy(dst, nv12_buf_.data(), nv12_buf_.size());
-        buf->Unlock();
-        buf->SetCurrentLength(static_cast<DWORD>(nv12_buf_.size()));
-
-        sample->AddBuffer(buf.ptr);
+        // The MFT may retain its sample; write into this frame's own buffer, never recycle it early.
+        converter_.convert(bgra, src_w, src_h, dst, w_, h_);
+        if (FAILED(buf->Unlock()) || FAILED(buf->SetCurrentLength(size)) || FAILED(sample->AddBuffer(buf.ptr))) {
+            if (err) *err = "写入 NV12 样本失败。";
+            return false;
+        }
         LONGLONG dur = 10000000LL / std::max(1, fps_);
         sample->SetSampleTime(frame_index_ * dur);
         sample->SetSampleDuration(dur);
@@ -419,10 +394,10 @@ private:
             if (SUCCEEDED(out_sample->ConvertToContiguousBuffer(contig.put())) && contig) {
                 BYTE* data = nullptr;
                 DWORD cur_len = 0;
-                if (SUCCEEDED(contig->Lock(&data, nullptr, &cur_len)) && cur_len > 0) {
-                    auto [au, is_idr] = normaliser_.access_unit(data, cur_len);
-                    if (!au.empty()) {
-                        out_packets.emplace_back(std::move(au), is_idr);
+                if (SUCCEEDED(contig->Lock(&data, nullptr, &cur_len))) {
+                    if (cur_len > 0) {
+                        auto [au, is_idr] = normaliser_.access_unit(data, cur_len);
+                        if (!au.empty()) out_packets.emplace_back(std::move(au), is_idr);
                     }
                     contig->Unlock();
                 }
@@ -460,18 +435,28 @@ private:
             fed = true;
         }
 
-        // Poll async MFT event queue with MF_EVENT_FLAG_NO_WAIT (bounded up to 250ms, never infinite block!)
-        for (int wait_ms = 0; wait_ms < 250; ++wait_ms) {
+        // A Sleep(1) can outlast an entire 90 Hz frame. Bound polling by elapsed
+        // time, not iteration count, and don't change the global timer resolution.
+        using namespace std::chrono;
+        const auto start = steady_clock::now();
+        while (steady_clock::now() - start < milliseconds(250)) {
             bool drained_any = false;
             for (int burst = 0; burst < 16; ++burst) {
                 ComPtr<IMFMediaEvent> ev;
                 HRESULT hr = event_gen_->GetEvent(MF_EVENT_FLAG_NO_WAIT, ev.put());
-                if (hr == MF_E_NO_EVENTS_AVAILABLE || FAILED(hr) || !ev) {
-                    break;
+                if (hr == MF_E_NO_EVENTS_AVAILABLE) break;
+                if (FAILED(hr) || !ev) {
+                    if (err) *err = "读取异步编码器事件失败。";
+                    return false;
                 }
                 drained_any = true;
                 MediaEventType met = MEUnknown;
-                ev->GetType(&met);
+                HRESULT event_status = S_OK;
+                if (FAILED(ev->GetType(&met)) || met == MEError ||
+                    FAILED(ev->GetStatus(&event_status)) || FAILED(event_status)) {
+                    if (err) *err = "异步编码器报告错误。";
+                    return false;
+                }
                 if (met == METransformNeedInput) {
                     if (!fed) {
                         if (FAILED(mft_->ProcessInput(in_stream_id_, in_sample, 0))) {
@@ -491,10 +476,10 @@ private:
                 return true;
             }
             // During initial 1-2 frame pipeline prime, return once input is accepted and immediate events are checked
-            if (fed && wait_ms >= 25 && !drained_any) {
+            if (fed && !drained_any && steady_clock::now() - start >= milliseconds(25)) {
                 return true;
             }
-            Sleep(1);
+            if (!drained_any) event_timer_.sleep_seconds(0.0005);
         }
 
         if (!fed && err) {
@@ -523,7 +508,9 @@ private:
 
     int64_t frame_index_ = 0;
     bool force_idr_ = false;
-    std::vector<uint8_t> nv12_buf_;
+    std::shared_ptr<BufferSlot> input_slot_ = std::make_shared<BufferSlot>();
+    Nv12Converter converter_;
+    win::HighResTimer event_timer_;
     annexb::Normaliser normaliser_;
 };
 
@@ -616,7 +603,7 @@ std::unique_ptr<IH264Encoder> create_h264_encoder(int width,
     out_info.guidSubtype = MFVideoFormat_H264;
 
     const UINT32 flag_passes[] = {
-        MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER,
+        MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
         MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER
     };
 

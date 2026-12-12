@@ -30,8 +30,13 @@ struct AppSettings {
     std::string display_mode = "extend";                    // "mirror" or "extend"
     std::string monitor = "auto";                           // "auto" or "\\.\DISPLAY2"
     std::string display_position = "right";                 // "right" or "left"
+    bool sync_wallpaper = true;                            // Only for the virtual output owned by PadBridge
     std::string receiver_id;                                // Optional bound receiver ID
     VideoOptions video;
+
+    bool auto_extend() const {
+        return display_mode == "extend" && (monitor.empty() || monitor == "auto");
+    }
 
     json::Value to_json() const;
     static AppSettings from_json(const json::Value& v);
@@ -54,7 +59,8 @@ bool save_settings(const AppSettings& s);
 // on legacy iOS OpenDisplay views when switching between 16:9 mirror and 4:3 native extend.
 class LayoutHistory {
 public:
-    LayoutHistory();
+    // An empty path keeps loopback tests isolated from the real receiver.
+    explicit LayoutHistory(std::filesystem::path path = runtime_dir() / L"receiver-layout.json");
     bool needs_reset(const std::string& receiver_id, std::pair<int, int> size) const;
     void remember(const std::string& receiver_id, std::pair<int, int> size);
 

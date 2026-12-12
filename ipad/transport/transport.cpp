@@ -380,12 +380,13 @@ bool StreamSender::send_control(std::vector<uint8_t> framed_control) {
     return true;
 }
 
-bool StreamSender::submit_video(const std::vector<std::pair<std::vector<uint8_t>, bool>>& encoded_aus,
+bool StreamSender::submit_video(std::vector<std::pair<std::vector<uint8_t>, bool>>&& encoded_aus,
                                 int64_t captured_epoch_ms,
                                 double capture_ms,
                                 double encode_ms,
                                 bool* out_first_sent) {
     if (encoded_aus.empty()) return true;
+    const auto queued_at = std::chrono::steady_clock::now(); // include backpressure waiting for the slot
     std::unique_lock<std::mutex> lk(mu_);
     cv_video_slot_.wait(lk, [this]() {
         return queued_video_frames_ < 1 || closed_.load() || failed_.load() || stop_flag_.load();
@@ -395,15 +396,15 @@ bool StreamSender::submit_video(const std::vector<std::pair<std::vector<uint8_t>
     Item item;
     item.is_video = true;
     item.raw_aus.reserve(encoded_aus.size());
-    for (const auto& [au, is_idr] : encoded_aus) {
-        if (!au.empty()) item.raw_aus.push_back(au);
+    for (auto& [au, is_idr] : encoded_aus) {
+        if (!au.empty()) item.raw_aus.push_back(std::move(au));
     }
     if (item.raw_aus.empty()) return true;
 
     item.captured_epoch_ms = captured_epoch_ms;
     item.capture_ms = capture_ms;
     item.encode_ms = encode_ms;
-    item.queued_at = std::chrono::steady_clock::now();
+    item.queued_at = queued_at;
 
     ++queued_video_frames_;
     queue_.push_back(std::move(item));

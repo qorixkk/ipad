@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "dashboard.hpp"
 #include "capture.hpp"
 #include "config.hpp"
 #include "encoder.hpp"
@@ -6,11 +7,13 @@
 #include "session.hpp"
 #include "usbmux.hpp"
 #include "virtual_display.hpp"
+#include "win_text.hpp"
 
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -19,6 +22,9 @@
 namespace pb::ui {
 
 namespace {
+
+using pb::win::wide_to_utf8;
+using pb::win::utf8_to_wide;
 
 constexpr wchar_t kWindowClass[] = L"PadBridgeCppMainWindow";
 constexpr wchar_t kMutexName[]   = L"Local\\PadBridgeCpp_GuiSingleton";
@@ -37,34 +43,18 @@ enum ControlId : int {
     IDC_CMB_RES       = 1006,
     IDC_CMB_FPS       = 1007,
     IDC_CMB_BITRATE   = 1008,
+    IDC_SYNC_WALLPAPER = 1009,
 
     IDC_BTN_CONNECT   = 1020,
     IDC_BTN_VDD       = 1021,
     IDC_BTN_DOCTOR    = 1022,
     IDC_BTN_QUIT      = 1023,
+    IDC_STATUS        = 1024,
 
     IDM_TRAY_SHOW     = 2001,
     IDM_TRAY_TOGGLE   = 2002,
     IDM_TRAY_EXIT     = 2003
 };
-
-std::wstring utf8_to_wide(const std::string& s) {
-    if (s.empty()) return {};
-    int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    if (len <= 1) return {};
-    std::wstring out(static_cast<size_t>(len - 1), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), len);
-    return out;
-}
-
-std::string wide_to_utf8(const std::wstring& ws) {
-    if (ws.empty()) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 1) return {};
-    std::string out(static_cast<size_t>(len - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), -1, out.data(), len, nullptr, nullptr);
-    return out;
-}
 
 std::wstring get_wnd_text(HWND h) {
     if (!h) return {};
@@ -137,31 +127,27 @@ HICON create_padbridge_icon() {
 struct AppUiState {
     HWND hwnd = nullptr;
     HINSTANCE hinst = nullptr;
-    HFONT font_regular = nullptr;
-    HFONT font_bold = nullptr;
-    HBRUSH bg_brush = nullptr;
+    Layout layout;
+    Dashboard dashboard;
     HICON app_icon = nullptr;
-    int dpi = 96;
+    HWND title = nullptr;
 
     HWND cmb_transport = nullptr;
     HWND edt_wifi = nullptr;
     HWND btn_discover = nullptr;
     HWND cmb_mode = nullptr;
     HWND cmb_pos = nullptr;
+    HWND chk_wallpaper = nullptr;
+    HWND lbl_wallpaper = nullptr;
     HWND cmb_res = nullptr;
     HWND cmb_fps = nullptr;
     HWND cmb_bitrate = nullptr;
 
-    HWND lbl_state = nullptr;
-    HWND lbl_device = nullptr;
-    HWND lbl_pipeline = nullptr;
-    HWND lbl_perf = nullptr;
+    HWND status = nullptr;
     HWND lbl_vdd = nullptr;
 
     HWND btn_connect = nullptr;
     HWND btn_vdd = nullptr;
-    HWND btn_doctor = nullptr;
-    HWND btn_quit = nullptr;
 
     bool tray_added = false;
     bool tray_balloon_shown = false;
@@ -170,8 +156,6 @@ struct AppUiState {
     std::vector<std::string> mode_values; // "extend", "mirror", or "\\.\DISPLAYx"
     config::AppSettings settings;
     session::StreamController controller;
-
-    int S(int px) const { return MulDiv(px, dpi, 96); }
 };
 
 void refresh_vdd_banner(AppUiState* st) {
@@ -179,85 +163,47 @@ void refresh_vdd_banner(AppUiState* st) {
     auto vs = vdd::query_status();
     bool mux = usbmux::service_reachable("127.0.0.1", 27015, 250);
 
-    std::wstring text = L"组件就绪度：虚拟副屏驱动 ";
-    if (vs.pnp_installed && vs.task_ready) {
-        text += L"[已就绪]";
-    } else if (vs.pnp_installed) {
-        text += L"[已安装驱动，待配置免提权计划任务]";
-    } else {
-        text += L"[未安装 - 点击下方按钮一键配置]";
-    }
-    text += L"  |  Apple USB 服务 (usbmuxd) ";
-    text += mux ? L"[运行中]" : L"[未检测到，仍可用 Wi-Fi]";
+    std::wstring text = L"虚拟副屏  ";
+    if (vs.pnp_installed && vs.task_ready) text += L"已就绪";
+    else if (vs.pnp_installed) text += L"待配置";
+    else text += L"未安装";
+    text += mux ? L"     |     Apple USB  已就绪" : L"     |     Apple USB  未检测到，仍可用 Wi-Fi";
     SetWindowTextW(st->lbl_vdd, text.c_str());
 }
 
 void update_controls_enabled(AppUiState* st) {
     bool running = st->controller.is_running();
     EnableWindow(st->cmb_transport, !running);
-    EnableWindow(st->edt_wifi, !running);
-    EnableWindow(st->btn_discover, !running && !st->discovering);
+    const bool wifi = SendMessageW(st->cmb_transport, CB_GETCURSEL, 0, 0) != 1;
+    EnableWindow(st->edt_wifi, !running && wifi);
+    EnableWindow(st->btn_discover, !running && wifi && !st->discovering);
     EnableWindow(st->cmb_mode, !running);
-    EnableWindow(st->cmb_pos, !running);
+    bool auto_extend = SendMessageW(st->cmb_mode, CB_GETCURSEL, 0, 0) == 0;
+    EnableWindow(st->cmb_pos, !running && auto_extend);
+    EnableWindow(st->chk_wallpaper, !running && auto_extend);
+    if (running && IsWindowEnabled(st->cmb_res)) SendMessageW(st->cmb_res, CB_SETEDITSEL, 0, MAKELPARAM(-1, 0));
     EnableWindow(st->cmb_res, !running);
     EnableWindow(st->cmb_fps, !running);
     EnableWindow(st->cmb_bitrate, !running);
     EnableWindow(st->btn_vdd, !running);
 
-    SetWindowTextW(st->btn_connect, running ? L"断开连接" : L"连接 iPad");
+    const wchar_t* label = running ? L"断开连接" : L"连接 iPad";
+    if (get_wnd_text(st->btn_connect) != label) {
+        SetWindowTextW(st->btn_connect, label);
+        InvalidateRect(st->btn_connect, nullptr, FALSE);
+    }
 }
 
 void render_runtime_status(AppUiState* st, const session::RuntimeStatus& rs) {
-    std::wstring headline;
-    if (rs.state == "streaming") {
-        headline = L"● 正在串流  —  " + utf8_to_wide(rs.endpoint_label);
-    } else if (rs.state == "reconnecting") {
-        headline = L"↻ 断线自动重连中 (#" + std::to_wstring(rs.reconnect_count) + L")  —  " + utf8_to_wide(rs.message);
-    } else if (rs.state == "dialing") {
-        headline = L"… 正在握手连接  —  " + utf8_to_wide(rs.message);
-    } else if (rs.state == "problem") {
-        headline = L"✖ 错误  —  " + utf8_to_wide(rs.message);
-    } else {
-        headline = L"○ 未连接（空闲零采集零编码占用）";
+    st->dashboard.update(rs, st->settings.video.fps);
+    SetWindowTextW(st->status, st->dashboard.details.c_str());
+    InvalidateRect(st->status, nullptr, FALSE);
+    std::wstring wallpaper = utf8_to_wide(rs.wallpaper_status);
+    if (wallpaper.empty() && !st->controller.is_running() &&
+        SendMessageW(st->cmb_mode, CB_GETCURSEL, 0, 0) == 0) {
+        wallpaper = L"支持 Windows 图片与 Wallpaper Engine";
     }
-    SetWindowTextW(st->lbl_state, headline.c_str());
-
-    if (rs.panel_w > 0 && rs.panel_h > 0) {
-        wchar_t buf[256];
-        std::swprintf(buf, 256, L"接收端：%ls (%dx%d)   |   源屏幕：%ls (%dx%d) -> 传输：%dx%d @ %d FPS",
-                      utf8_to_wide(rs.device_name).c_str(), rs.panel_w, rs.panel_h,
-                      utf8_to_wide(rs.capture_monitor).c_str(), rs.capture_w, rs.capture_h,
-                      rs.stream_w, rs.stream_h, rs.target_fps);
-        SetWindowTextW(st->lbl_device, buf);
-    } else {
-        SetWindowTextW(st->lbl_device, L"接收端：等待 iPad OpenDisplay 握手…");
-    }
-
-    if (!rs.encoder_name.empty()) {
-        wchar_t buf[256];
-        std::swprintf(buf, 256, L"采集后端：%ls   |   编码器：%ls   |   目标码率：%.1f Mbps",
-                      utf8_to_wide(rs.capture_backend).c_str(),
-                      utf8_to_wide(rs.encoder_name).c_str(),
-                      rs.bitrate_kbps / 1000.0);
-        SetWindowTextW(st->lbl_pipeline, buf);
-    } else {
-        SetWindowTextW(st->lbl_pipeline, L"采集与编码管线：未启动");
-    }
-
-    if (rs.state == "streaming") {
-        wchar_t buf[256];
-        std::swprintf(buf, 256,
-                      L"实时发送帧率：%.1f FPS   |   耗时 — 采集 %.2f ms · 编码 %.2f ms · 发送 %.2f ms · 排队 %.2f ms",
-                      rs.timings.actual_fps,
-                      rs.timings.capture_avg_ms,
-                      rs.timings.encode_avg_ms,
-                      rs.timings.send_avg_ms,
-                      rs.timings.queue_avg_ms);
-        SetWindowTextW(st->lbl_perf, buf);
-    } else {
-        SetWindowTextW(st->lbl_perf, L"实时发送帧率：-- FPS   |   耗时：--");
-    }
-
+    if (get_wnd_text(st->lbl_wallpaper) != wallpaper) SetWindowTextW(st->lbl_wallpaper, wallpaper.c_str());
     update_controls_enabled(st);
 }
 
@@ -285,6 +231,7 @@ bool read_ui_into_settings(AppUiState* st, std::string* err) {
     }
 
     int pos_idx = static_cast<int>(SendMessageW(st->cmb_pos, CB_GETCURSEL, 0, 0));
+    st->settings.sync_wallpaper = SendMessageW(st->chk_wallpaper, BM_GETCHECK, 0, 0) == BST_CHECKED;
     st->settings.display_position = (pos_idx == 1) ? "left" : "right";
 
     std::string res_raw = wide_to_utf8(get_wnd_text(st->cmb_res));
@@ -295,22 +242,12 @@ bool read_ui_into_settings(AppUiState* st, std::string* err) {
         st->settings.video.resolution = (sp == std::string::npos) ? res_raw : res_raw.substr(0, sp);
     }
 
-    const int fps_choices[] = {120, 90, 60, 30};
-    int fps_idx = static_cast<int>(SendMessageW(st->cmb_fps, CB_GETCURSEL, 0, 0));
-    if (fps_idx >= 0 && fps_idx < 4) {
-        st->settings.video.fps = fps_choices[fps_idx];
-    } else {
-        int custom_fps = std::atoi(wide_to_utf8(get_wnd_text(st->cmb_fps)).c_str());
-        st->settings.video.fps = (custom_fps >= 15 && custom_fps <= 120) ? custom_fps : 60;
-    }
-
-    const int br_choices[] = {0, 35, 24, 16, 10, 6};
-    int br_idx = static_cast<int>(SendMessageW(st->cmb_bitrate, CB_GETCURSEL, 0, 0));
-    if (br_idx >= 0 && br_idx < 6) {
-        st->settings.video.bitrate_mbps = br_choices[br_idx];
-    } else {
-        st->settings.video.bitrate_mbps = 0;
-    }
+    auto selected_value = [](HWND combo) {
+        auto i = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+        return static_cast<int>(SendMessageW(combo, CB_GETITEMDATA, i, 0));
+    };
+    st->settings.video.fps = selected_value(st->cmb_fps);
+    st->settings.video.bitrate_mbps = selected_value(st->cmb_bitrate);
 
     if (!st->settings.video.validate(err)) {
         return false;
@@ -460,45 +397,51 @@ void trigger_vdd_install(AppUiState* st) {
 }
 
 void create_controls(AppUiState* st) {
-    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD style, int x, int y, int w, int h, int id = 0, DWORD ex = 0) {
+    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD style, int x, int y, int w, int h,
+                  int id = 0, DWORD ex = 0, Layout::Font font = Layout::Regular) {
         HWND hc = CreateWindowExW(ex, cls, txt, WS_CHILD | WS_VISIBLE | style,
-                                  st->S(x), st->S(y), st->S(w), st->S(h),
-                                  st->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(id)), st->hinst, nullptr);
-        SendMessageW(hc, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_regular), TRUE);
+                                  x, y, w, h, st->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(id)),
+                                  st->hinst, nullptr);
+        st->layout.controls.push_back({hc, x, y, w, h, font});
         return hc;
     };
+    auto label = [&](const wchar_t* text, int x, int y, int w, Layout::Font font = Layout::Regular, DWORD align = SS_LEFT) {
+        return mk(L"STATIC", text, SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS | align,
+                  x, y, w, 26, 0, 0, font);
+    };
+    st->title = label(L"PadBridge", 57, 15, 139, Layout::Brand);
+    st->lbl_vdd = label(L"正在检查驱动与 USB 服务…", 202, 15, 434, Layout::Small, SS_RIGHT);
+    st->status = mk(L"BUTTON", L"连接详情", BS_OWNERDRAW | WS_TABSTOP, 18, 56, 620, 150, IDC_STATUS);
 
-    // Header title
-    HWND title = mk(L"STATIC", L"PadBridge C++  ·  iPad 双通道低延迟显示器 (OpenDisplay)", SS_LEFT, 18, 14, 580, 24);
-    SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-    st->lbl_vdd = mk(L"STATIC", L"正在检查驱动与 USB 服务…", SS_LEFT, 18, 40, 580, 20);
+    label(L"连接与显示", 36, 226, 107, Layout::Heading);
+    st->lbl_wallpaper = label(L"", 146, 226, 337, Layout::Small, SS_RIGHT);
+    st->chk_wallpaper = mk(L"BUTTON", L"同步主屏壁纸", BS_AUTOCHECKBOX | WS_TABSTOP,
+                           501, 226, 119, 26, IDC_SYNC_WALLPAPER);
+    SendMessageW(st->chk_wallpaper, BM_SETCHECK, st->settings.sync_wallpaper ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    // Group 1: Connection & Dual-Channel Transport
-    HWND g1 = mk(L"BUTTON", L" 连接与双通道设置 ", BS_GROUPBOX, 16, 68, 588, 152);
-    SendMessageW(g1, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-
-    mk(L"STATIC", L"传输通道：", SS_LEFT, 32, 97, 85, 22);
-    st->cmb_transport = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 120, 93, 464, 200, IDC_CMB_TRANSPORT);
-    SendMessageW(st->cmb_transport, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"自动双通道 (USB 有线优先 + 拔线自动切 Wi-Fi / 自动重连)"));
-    SendMessageW(st->cmb_transport, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"仅 USB 有线 (通过 Apple usbmuxd 零路由延迟)"));
-    SendMessageW(st->cmb_transport, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"仅 Wi-Fi 无线 (同一局域网 mDNS 自动发现或指定 IP)"));
+    constexpr DWORD drop = CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL;
+    label(L"传输通道", 36, 260, 76);
+    st->cmb_transport = mk(L"COMBOBOX", L"", drop, 116, 260, 504, 200, IDC_CMB_TRANSPORT);
+    for (auto text : {L"自动  ·  优先 USB，拔线后切换至 Wi-Fi", L"仅 USB  ·  使用 Apple 数据线", L"仅 Wi-Fi  ·  自动搜索或指定地址"}) {
+        SendMessageW(st->cmb_transport, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
+    }
     int tr_sel = (st->settings.transport_mode == transport::Mode::Usb) ? 1 :
                  (st->settings.transport_mode == transport::Mode::Wifi) ? 2 : 0;
     SendMessageW(st->cmb_transport, CB_SETCURSEL, tr_sel, 0);
 
-    mk(L"STATIC", L"iPad 地址：", SS_LEFT, 32, 134, 85, 22);
+    label(L"iPad 地址", 36, 300, 76);
     st->edt_wifi = mk(L"EDIT", utf8_to_wide(st->settings.wifi_address).c_str(),
-                      ES_AUTOHSCROLL | WS_TABSTOP, 120, 130, 344, 26, IDC_EDT_WIFI_IP, WS_EX_CLIENTEDGE);
+                      ES_AUTOHSCROLL | WS_TABSTOP, 116, 300, 386, 26, IDC_EDT_WIFI_IP, WS_EX_CLIENTEDGE);
     SendMessageW(st->edt_wifi, 0x1501 /* EM_SETCUEBANNER */, FALSE,
-                 reinterpret_cast<LPARAM>(L"留空自动 mDNS 搜索，或填如 192.168.1.25:9000"));
-    st->btn_discover = mk(L"BUTTON", L"搜索 iPad", BS_PUSHBUTTON | WS_TABSTOP, 474, 129, 110, 28, IDC_BTN_DISCOVER);
+                 reinterpret_cast<LPARAM>(L"留空自动搜索，或填写 IP 地址和端口"));
+    st->btn_discover = mk(L"BUTTON", L"搜索 iPad", BS_PUSHBUTTON | WS_TABSTOP, 512, 299, 108, 28, IDC_BTN_DISCOVER);
 
-    mk(L"STATIC", L"显示模式：", SS_LEFT, 32, 173, 85, 22);
-    st->cmb_mode = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 120, 169, 250, 200, IDC_CMB_MODE);
+    label(L"显示模式", 36, 340, 76);
+    st->cmb_mode = mk(L"COMBOBOX", L"", drop, 116, 340, 275, 200, IDC_CMB_MODE);
     st->mode_values.clear();
-    SendMessageW(st->cmb_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"扩展屏幕 (自动创建/回收虚拟副屏)"));
+    SendMessageW(st->cmb_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"扩展屏幕  ·  自动创建和回收副屏"));
     st->mode_values.push_back("extend_auto");
-    SendMessageW(st->cmb_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"镜像电脑主屏 (不改变主屏分辨率)"));
+    SendMessageW(st->cmb_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"镜像主屏  ·  保持主屏分辨率"));
     st->mode_values.push_back("mirror");
     for (const auto& m : capture::enumerate_monitors()) {
         if (!m.primary) {
@@ -519,20 +462,18 @@ void create_controls(AppUiState* st) {
     }
     SendMessageW(st->cmb_mode, CB_SETCURSEL, mode_sel, 0);
 
-    mk(L"STATIC", L"副屏位置：", SS_LEFT, 386, 173, 76, 22);
-    st->cmb_pos = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 464, 169, 120, 160, IDC_CMB_POS);
+    label(L"副屏位置", 412, 340, 70);
+    st->cmb_pos = mk(L"COMBOBOX", L"", drop, 486, 340, 134, 160, IDC_CMB_POS);
     SendMessageW(st->cmb_pos, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"主屏右侧"));
     SendMessageW(st->cmb_pos, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"主屏左侧"));
     SendMessageW(st->cmb_pos, CB_SETCURSEL, (st->settings.display_position == "left") ? 1 : 0, 0);
 
-    // Group 2: Video & Hardware Encoding Options
-    HWND g2 = mk(L"BUTTON", L" 画面与硬件编码参数 ", BS_GROUPBOX, 16, 230, 588, 78);
-    SendMessageW(g2, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-
-    mk(L"STATIC", L"分辨率：", SS_LEFT, 32, 261, 65, 22);
-    st->cmb_res = mk(L"COMBOBOX", L"", CBS_DROPDOWN | WS_TABSTOP, 96, 257, 170, 240, IDC_CMB_RES);
+    label(L"画面设置", 36, 403, 110, Layout::Heading);
+    label(L"自动码率：USB 24 Mbps    /    Wi-Fi 10 Mbps", 253, 403, 367, Layout::Small, SS_RIGHT);
+    label(L"分辨率", 36, 437, 70);
+    st->cmb_res = mk(L"COMBOBOX", L"", CBS_DROPDOWN | WS_TABSTOP | WS_VSCROLL, 116, 437, 159, 240, IDC_CMB_RES);
     const wchar_t* res_items[] = {
-        L"native (iPad 原生)",
+        L"iPad 原生",
         L"2732x2048",
         L"2388x1668",
         L"2360x1640",
@@ -552,52 +493,28 @@ void create_controls(AppUiState* st) {
         SetWindowTextW(st->cmb_res, utf8_to_wide(st->settings.video.resolution).c_str());
     }
 
-    mk(L"STATIC", L"帧率：", SS_LEFT, 280, 261, 46, 22);
-    st->cmb_fps = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 326, 257, 92, 180, IDC_CMB_FPS);
-    SendMessageW(st->cmb_fps, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"120 FPS"));
-    SendMessageW(st->cmb_fps, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"90 FPS"));
-    SendMessageW(st->cmb_fps, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"60 FPS"));
-    SendMessageW(st->cmb_fps, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"30 FPS"));
-    int fps_sel = (st->settings.video.fps >= 110) ? 0 :
-                  (st->settings.video.fps >= 85)  ? 1 :
-                  (st->settings.video.fps <= 35)  ? 3 : 2;
-    SendMessageW(st->cmb_fps, CB_SETCURSEL, fps_sel, 0);
+    label(L"帧率", 293, 437, 40);
+    st->cmb_fps = mk(L"COMBOBOX", L"", drop, 334, 437, 103, 180, IDC_CMB_FPS);
+    label(L"码率", 456, 437, 40);
+    st->cmb_bitrate = mk(L"COMBOBOX", L"", drop, 497, 437, 123, 220, IDC_CMB_BITRATE);
+    // Preserve exact CLI settings (e.g. 75 FPS or 12 Mbps) across GUI reconnects.
+    auto choices = [](HWND combo, std::vector<int> options, int selected, const wchar_t* unit) {
+        if (std::find(options.begin(), options.end(), selected) == options.end()) options.push_back(selected);
+        for (int value : options) {
+            std::wstring text = value ? std::to_wstring(value) + unit : L"自动";
+            auto index = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text.c_str()));
+            SendMessageW(combo, CB_SETITEMDATA, index, value);
+            if (value == selected) SendMessageW(combo, CB_SETCURSEL, index, 0);
+        }
+    };
+    choices(st->cmb_fps, {120, 90, 60, 30}, st->settings.video.fps, L" FPS");
+    choices(st->cmb_bitrate, {0, 35, 24, 16, 10, 6}, st->settings.video.bitrate_mbps, L" Mbps");
 
-    mk(L"STATIC", L"码率：", SS_LEFT, 430, 261, 46, 22);
-    st->cmb_bitrate = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 476, 257, 108, 200, IDC_CMB_BITRATE);
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"自动 (24/10M)"));
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"35 Mbps"));
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"24 Mbps"));
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"16 Mbps"));
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"10 Mbps"));
-    SendMessageW(st->cmb_bitrate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"6 Mbps"));
-    int br_sel = 0;
-    if (st->settings.video.bitrate_mbps >= 30) br_sel = 1;
-    else if (st->settings.video.bitrate_mbps >= 20) br_sel = 2;
-    else if (st->settings.video.bitrate_mbps >= 14) br_sel = 3;
-    else if (st->settings.video.bitrate_mbps >= 9) br_sel = 4;
-    else if (st->settings.video.bitrate_mbps > 0) br_sel = 5;
-    SendMessageW(st->cmb_bitrate, CB_SETCURSEL, br_sel, 0);
+    st->btn_connect = mk(L"BUTTON", L"连接 iPad", BS_OWNERDRAW | WS_TABSTOP, 462, 494, 176, 36, IDC_BTN_CONNECT);
+    st->btn_vdd = mk(L"BUTTON", L"安装/修复虚拟副屏驱动", BS_PUSHBUTTON | WS_TABSTOP, 18, 494, 175, 36, IDC_BTN_VDD);
+    mk(L"BUTTON", L"环境诊断", BS_PUSHBUTTON | WS_TABSTOP, 202, 494, 101, 36, IDC_BTN_DOCTOR);
+    mk(L"BUTTON", L"退出程序", BS_PUSHBUTTON | WS_TABSTOP, 312, 494, 101, 36, IDC_BTN_QUIT);
 
-    // Group 3: Live Telemetry
-    HWND g3 = mk(L"BUTTON", L" 实时连接状态与遥测 ", BS_GROUPBOX, 16, 318, 588, 128);
-    SendMessageW(g3, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-
-    st->lbl_state = mk(L"STATIC", L"○ 未连接", SS_LEFT, 32, 344, 554, 22);
-    SendMessageW(st->lbl_state, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-    st->lbl_device   = mk(L"STATIC", L"接收端：等待连接…", SS_LEFT, 32, 369, 554, 20);
-    st->lbl_pipeline = mk(L"STATIC", L"采集与编码管线：未启动", SS_LEFT, 32, 392, 554, 20);
-    st->lbl_perf     = mk(L"STATIC", L"实时发送帧率：-- FPS   |   耗时：--", SS_LEFT, 32, 415, 554, 20);
-
-    // Bottom Action Buttons
-    st->btn_connect = mk(L"BUTTON", L"连接 iPad", BS_DEFPUSHBUTTON | WS_TABSTOP, 16, 460, 170, 36, IDC_BTN_CONNECT);
-    SendMessageW(st->btn_connect, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_bold), TRUE);
-
-    st->btn_vdd    = mk(L"BUTTON", L"安装/修复虚拟副屏驱动", BS_PUSHBUTTON | WS_TABSTOP, 198, 460, 184, 36, IDC_BTN_VDD);
-    st->btn_doctor = mk(L"BUTTON", L"环境诊断 (Doctor)", BS_PUSHBUTTON | WS_TABSTOP, 394, 460, 124, 36, IDC_BTN_DOCTOR);
-    st->btn_quit   = mk(L"BUTTON", L"退出程序", BS_PUSHBUTTON | WS_TABSTOP, 528, 460, 76, 36, IDC_BTN_QUIT);
-
-    refresh_vdd_banner(st);
     render_runtime_status(st, st->controller.status());
 }
 
@@ -626,31 +543,9 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->hwnd = hwnd;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HDC hdc = GetDC(hwnd);
-            st->dpi = GetDeviceCaps(hdc, LOGPIXELSY);
-            ReleaseDC(hwnd, hdc);
-
-            LOGFONTW lf{};
-            lf.lfHeight = -MulDiv(10, st->dpi, 72);
-            lf.lfWeight = FW_NORMAL;
-            lf.lfCharSet = DEFAULT_CHARSET;
-            lf.lfQuality = CLEARTYPE_QUALITY;
-            wcscpy_s(lf.lfFaceName, L"Microsoft YaHei UI");
-            st->font_regular = CreateFontIndirectW(&lf);
-
-            lf.lfWeight = FW_SEMIBOLD;
-            st->font_bold = CreateFontIndirectW(&lf);
-
-            st->bg_brush = CreateSolidBrush(RGB(249, 250, 252));
-
-            // Resize client area cleanly for current monitor DPI
-            RECT rc{0, 0, st->S(620), st->S(512)};
-            AdjustWindowRectEx(&rc, static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE)), FALSE,
-                               static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)));
-            SetWindowPos(hwnd, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
-                         SWP_NOMOVE | SWP_NOZORDER);
-
             create_controls(st);
+            refresh_vdd_banner(st);
+            st->layout.resize(hwnd, GetDpiForWindow(hwnd));
             add_tray_icon(st);
 
             st->controller.set_callback([hwnd](const session::RuntimeStatus&) {
@@ -659,30 +554,50 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        case WM_CTLCOLORSTATIC: {
-            if (st && st->bg_brush) {
-                HDC hdc = reinterpret_cast<HDC>(wp);
-                SetBkMode(hdc, TRANSPARENT);
-                SetTextColor(hdc, RGB(28, 32, 42));
-                return reinterpret_cast<LRESULT>(st->bg_brush);
-            }
-            break;
+        case WM_DPICHANGED:
+            if (st) st->layout.resize(hwnd, HIWORD(wp), reinterpret_cast<RECT*>(lp));
+            return 0;
+
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN: {
+            if (!st) break;
+            HDC dc = reinterpret_cast<HDC>(wp);
+            auto child = reinterpret_cast<HWND>(lp);
+            const bool header = child == st->title || child == st->lbl_vdd;
+            auto font = reinterpret_cast<HFONT>(SendMessageW(child, WM_GETFONT, 0, 0));
+            SetTextColor(dc, font == st->layout.fonts[Layout::Small] ? kMuted : kText);
+            const auto bg = header ? kBackground : RGB(255, 255, 255);
+            SetBkColor(dc, bg);
+            SetDCBrushColor(dc, bg);
+            return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
         }
 
-        case WM_ERASEBKGND: {
-            if (st && st->bg_brush) {
-                HDC hdc = reinterpret_cast<HDC>(wp);
-                RECT rc{};
-                GetClientRect(hwnd, &rc);
-                FillRect(hdc, &rc, st->bg_brush);
-                return 1;
-            }
-            break;
+        case WM_ERASEBKGND:
+            if (!st) break;
+            st->layout.background(hwnd, reinterpret_cast<HDC>(wp), st->app_icon);
+            return 1;
+
+        case WM_DRAWITEM: {
+            if (!st) break;
+            const auto& di = *reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (wp == IDC_STATUS) st->layout.draw_status(di, st->dashboard);
+            else if (wp == IDC_BTN_CONNECT) st->layout.draw_connect(di, st->controller.is_running());
+            else break;
+            return TRUE;
         }
 
         case WM_COMMAND: {
             if (!st) break;
             int id = LOWORD(wp);
+            if (id == IDC_STATUS) {
+                const auto text = st->dashboard.details;
+                MessageBoxW(hwnd, text.c_str(), L"PadBridge · 连接详情", MB_OK | MB_ICONINFORMATION);
+                return 0;
+            }
+            if ((id == IDC_CMB_MODE || id == IDC_CMB_TRANSPORT) && HIWORD(wp) == CBN_SELCHANGE) {
+                render_runtime_status(st, st->controller.status());
+                return 0;
+            }
             if (id == IDC_BTN_CONNECT || id == IDM_TRAY_TOGGLE) {
                 toggle_connection(st);
                 return 0;
@@ -802,9 +717,6 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (st) {
                 st->controller.stop();
                 remove_tray_icon(st);
-                if (st->font_regular) DeleteObject(st->font_regular);
-                if (st->font_bold) DeleteObject(st->font_bold);
-                if (st->bg_brush) DeleteObject(st->bg_brush);
             }
             PostQuitMessage(0);
             return 0;
@@ -816,14 +728,25 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 } // namespace
 
 int run_gui(HINSTANCE hInstance) {
-    HANDLE single_mutex = CreateMutexW(nullptr, TRUE, kMutexName);
-    if (single_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+    HANDLE single_mutex = nullptr;
+    for (;;) {
+        // Don't enter orphan recovery if another GUI owns the display, even
+        // when that GUI is elevated and we cannot open its mutex for write.
+        single_mutex = CreateMutexW(nullptr, FALSE, kMutexName);
+        const DWORD error = GetLastError();
+        if (single_mutex && error != ERROR_ALREADY_EXISTS) break;
+        if (single_mutex) CloseHandle(single_mutex); // allow the old instance to exit before Retry
+
         HWND existing = FindWindowW(kWindowClass, nullptr);
-        if (existing) {
-            PostMessageW(existing, WM_APP_SHOW_SELF, 0, 0);
-        }
-        CloseHandle(single_mutex);
-        return 0;
+        bool old_gui = existing && GetDlgItem(existing, IDC_BTN_CONNECT) &&
+                       !GetDlgItem(existing, IDC_STATUS);
+        if (!old_gui && existing && PostMessageW(existing, WM_APP_SHOW_SELF, 0, 0)) return 0;
+
+        const wchar_t* text = old_gui
+            ? L"旧版 PadBridge 仍在运行，新版优化尚未生效。\n\n请右键任务栏托盘里的 PadBridge，选择「退出 PadBridge」，再点「重试」启动新版。点击 × 只会隐藏窗口。\n\n如需保持当前连接，请点「取消」。"
+            : L"无法启动独立的 PadBridge 窗口。请确认其他实例已从托盘退出后重试。";
+        if (MessageBoxW(nullptr, text, L"PadBridge · 启动提示",
+                        MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return 0;
     }
 
     INITCOMMONCONTROLSEX icc{};
@@ -849,9 +772,9 @@ int run_gui(HINSTANCE hInstance) {
     wc.lpszClassName = kWindowClass;
     RegisterClassExW(&wc);
 
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    DWORD style = WS_OVERLAPPED | WS_CLIPCHILDREN | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     HWND hwnd = CreateWindowExW(0, kWindowClass,
-                                L"PadBridge C++ — USB / Wi-Fi iPad 显示器",
+                                L"PadBridge  —  iPad 显示器",
                                 style,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 640, 550,
                                 nullptr, nullptr, hInstance, &state);

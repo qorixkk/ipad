@@ -1,4 +1,5 @@
 #include "capture.hpp"
+#include "win_text.hpp"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -13,23 +14,8 @@ namespace pb::capture {
 
 namespace {
 
-std::string wide_to_utf8(const wchar_t* ws) {
-    if (!ws || !*ws) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 1) return {};
-    std::string out(static_cast<size_t>(len - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), len, nullptr, nullptr);
-    return out;
-}
-
-std::wstring utf8_to_wide(const std::string& s) {
-    if (s.empty()) return {};
-    int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    if (len <= 1) return {};
-    std::wstring out(static_cast<size_t>(len - 1), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), len);
-    return out;
-}
+using pb::win::wide_to_utf8;
+using pb::win::utf8_to_wide;
 
 std::string to_upper(std::string s) {
     for (char& c : s) {
@@ -47,11 +33,11 @@ public:
     int width() const override { return mon_.w; }
     int height() const override { return mon_.h; }
 
-    bool grab(std::vector<uint8_t>& out_bgra, std::string*) override {
-        out_bgra.resize(static_cast<size_t>(mon_.w) * mon_.h * 4);
+    const uint8_t* grab(std::string*) override {
+        frame_.resize(static_cast<size_t>(mon_.w) * mon_.h * 4);
         int shift = (tick_++ * 8) & 0xFF;
         for (int y = 0; y < mon_.h; ++y) {
-            uint8_t* row = out_bgra.data() + static_cast<size_t>(y) * mon_.w * 4;
+            uint8_t* row = frame_.data() + static_cast<size_t>(y) * mon_.w * 4;
             uint8_t g = static_cast<uint8_t>((y + shift) & 0xFF);
             for (int x = 0; x < mon_.w; ++x) {
                 row[x * 4 + 0] = static_cast<uint8_t>((x + shift) & 0xFF);
@@ -60,10 +46,11 @@ public:
                 row[x * 4 + 3] = 0xFF;
             }
         }
-        return true;
+        return frame_.data();
     }
 
 private:
+    std::vector<uint8_t> frame_;
     MonitorInfo mon_;
     int tick_ = 0;
 };
@@ -108,7 +95,19 @@ public:
         if (dib_) DeleteObject(dib_);
     }
 
+    // DXGI timeouts reuse the previous desktop. Undo just the old cursor,
+    // including the pixels under XOR cursors, before drawing at a new position.
+    void restore(uint8_t* frame, int stride_px) {
+        if (saved_.empty()) return;
+        for (int y = 0; y < saved_height_; ++y) {
+            std::memcpy(frame + saved_offset_ + static_cast<size_t>(y) * stride_px * 4,
+                        saved_.data() + y * saved_pitch_, saved_pitch_);
+        }
+        saved_.clear();
+    }
+
     void overlay(uint8_t* frame_bgra, int fw, int fh, int mon_x, int mon_y) {
+        saved_.clear();
         CURSORINFO ci{};
         ci.cbSize = sizeof(ci);
         if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) || !ci.hCursor) return;
@@ -136,22 +135,28 @@ public:
         if (x0 >= x1 || y0 >= y1) return;
         if (!ensure_scratch(x1 - x0, y1 - y0)) return;
 
-        // Copy underlying patch from frame into scratch DIB, let Win32 DrawIconEx handle alpha & XOR mask,
-        // then copy patch back with opaque alpha.
+        saved_pitch_ = static_cast<size_t>(x1 - x0) * 4;
+        saved_offset_ = (static_cast<size_t>(y0) * fw + x0) * 4;
+        saved_height_ = y1 - y0;
+        saved_.resize(saved_pitch_ * saved_height_);
         for (int y = y0; y < y1; ++y) {
             std::memcpy(bits_ + static_cast<size_t>(y - y0) * scratch_width_ * 4,
                         frame_bgra + (static_cast<size_t>(y) * fw + x0) * 4,
                         static_cast<size_t>(x1 - x0) * 4);
         }
 
-        if (!DrawIconEx(mem_dc_, draw_x - x0, draw_y - y0, ci.hCursor, width, height, 0, nullptr, DI_NORMAL)) return;
+        if (!DrawIconEx(mem_dc_, draw_x - x0, draw_y - y0, ci.hCursor, width, height, 0, nullptr, DI_NORMAL)) {
+            saved_.clear();
+            return;
+        }
         GdiFlush();
 
         for (int y = y0; y < y1; ++y) {
             uint8_t* dst = frame_bgra + (static_cast<size_t>(y) * fw + x0) * 4;
             const uint8_t* src = bits_ + static_cast<size_t>(y - y0) * scratch_width_ * 4;
             int count = x1 - x0;
-            std::memcpy(dst, src, static_cast<size_t>(count) * 4);
+            std::memcpy(saved_.data() + (y - y0) * saved_pitch_, dst, saved_pitch_);
+            std::memcpy(dst, src, saved_pitch_);
             for (int i = 0; i < count; ++i) {
                 dst[i * 4 + 3] = 0xFF;
             }
@@ -184,6 +189,10 @@ private:
         return true;
     }
 
+    std::vector<uint8_t> saved_;
+    size_t saved_offset_ = 0;
+    size_t saved_pitch_ = 0;
+    int saved_height_ = 0;
     double scale_;
     HDC mem_dc_ = CreateCompatibleDC(nullptr);
     HBITMAP dib_ = nullptr;
@@ -199,17 +208,15 @@ public:
     int width() const override { return mon_.w; }
     int height() const override { return mon_.h; }
 
-    bool grab(std::vector<uint8_t>& out_bgra, std::string* err) final {
-        if (!grab_desktop(out_bgra, err)) return false;
-        cursor_.overlay(out_bgra.data(), mon_.w, mon_.h, mon_.x, mon_.y);
-        return true;
+    const uint8_t* grab(std::string* err) final {
+        uint8_t* frame = grab_desktop(err);
+        if (frame) cursor_.overlay(frame, mon_.w, mon_.h, mon_.x, mon_.y);
+        return frame;
     }
 
 protected:
-    virtual bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) = 0;
+    virtual uint8_t* grab_desktop(std::string* err) = 0;
     MonitorInfo mon_;
-
-private:
     CursorCompositor cursor_;
 };
 
@@ -251,7 +258,7 @@ public:
 
     std::string backend_name() const override { return "GDI"; }
 
-    bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) override {
+    uint8_t* grab_desktop(std::string* err) override {
         HDC screen_dc = GetDC(nullptr);
         bool created_dc = false;
         if (!screen_dc) {
@@ -260,7 +267,7 @@ public:
         }
         if (!screen_dc) {
             if (err) *err = "桌面 GDI DC 不可用 (err=" + std::to_string(GetLastError()) + ")。";
-            return false;
+            return nullptr;
         }
         BOOL ok = BitBlt(mem_dc_, 0, 0, mon_.w, mon_.h, screen_dc, mon_.x, mon_.y, SRCCOPY | CAPTUREBLT);
         if (!ok) {
@@ -289,15 +296,11 @@ public:
                        ", desktop=" + wide_to_utf8(desk_name) +
                        (fallback_reason_.empty() ? "" : (", dxgi=" + fallback_reason_)) + ")。";
             }
-            return false;
+            return nullptr;
         }
 
         GdiFlush();
-
-        const size_t total = static_cast<size_t>(mon_.w) * mon_.h * 4;
-        out_bgra.resize(total);
-        std::memcpy(out_bgra.data(), bits_, total);
-        return true;
+        return bits_;
     }
 
 private:
@@ -327,32 +330,32 @@ public:
 
     bool init(std::string* err) {
         if (!recreate_duplication(err)) return false;
-        // Prime initial frame; if desktop hasn't updated within 80ms, seed cache via one GDI snapshot
-        // so static screens immediately stream on frame 0 without black flash!
-        std::vector<uint8_t> tmp;
-        if (!grab_internal(tmp, 120)) {
+        // Seed once even for a static desktop; never duplicate the full BGRA
+        // buffer just to keep an unmodified copy for cursor updates.
+        if (!grab_internal(120)) {
             GdiCapturer seed(mon_, 1.0);
-            if (!seed.init(nullptr) || !seed.grab_desktop(cached_desktop_, nullptr) || cached_desktop_.empty()) {
-                cached_desktop_.assign(static_cast<size_t>(mon_.w) * mon_.h * 4, 0x20);
+            const auto* frame = seed.init(nullptr) ? seed.grab_desktop(nullptr) : nullptr;
+            if (!frame) {
+                if (err) *err = "DXGI 和 GDI 均未取得首帧。";
+                return false;
             }
+            cached_desktop_.assign(frame, frame + static_cast<size_t>(mon_.w) * mon_.h * 4);
         }
         return true;
     }
 
     std::string backend_name() const override { return "DXGI"; }
 
-    bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) override {
-        if (!dupl_) {
-            if (!recreate_duplication(err)) return false;
-        }
-        if (!grab_internal(out_bgra, 0)) {
-            if (cached_desktop_.empty()) {
+    uint8_t* grab_desktop(std::string* err) override {
+        if (!dupl_ && !recreate_duplication(err)) return nullptr;
+        if (!grab_internal(0)) {
+            if (!dupl_ || cached_desktop_.empty()) {
                 if (err) *err = "DXGI 尚未捕获有效桌面帧。";
-                return false;
+                return nullptr;
             }
-            out_bgra = cached_desktop_;
+            cursor_.restore(cached_desktop_.data(), mon_.w);
         }
-        return true;
+        return cached_desktop_.data();
     }
 
 private:
@@ -476,7 +479,7 @@ private:
         return true;
     }
 
-    bool grab_internal(std::vector<uint8_t>& out_bgra, UINT timeout_ms) {
+    bool grab_internal(UINT timeout_ms) {
         if (!dupl_) return false;
         DXGI_OUTDUPL_FRAME_INFO fi{};
         ComPtr<IDXGIResource> res;
@@ -494,6 +497,12 @@ private:
             return false;
         }
 
+        // Pointer-only notifications have no new desktop bitmap. The cursor
+        // compositor still runs, but the GPU need not read back another frame.
+        if (fi.LastPresentTime.QuadPart == 0 && !cached_desktop_.empty()) {
+            dupl_->ReleaseFrame();
+            return false;
+        }
         bool copied = false;
         ComPtr<ID3D11Texture2D> tex;
         if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(tex.put())))) {
@@ -518,7 +527,6 @@ private:
                         }
                     }
                     ctx_->Unmap(staging_.ptr, 0);
-                    out_bgra = cached_desktop_;
                     copied = true;
                 }
             }
@@ -679,8 +687,7 @@ std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::str
     gdi->set_fallback_reason(dxgi_err);
     if (gdi->init(err)) {
         // Probe one real grab during creation so headless/isolated desktops fail fast instead of mid-loop
-        std::vector<uint8_t> probe_frame;
-        if (gdi->grab(probe_frame, err)) {
+        if (gdi->grab(err)) {
             return gdi;
         }
     }

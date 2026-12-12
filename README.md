@@ -19,12 +19,15 @@
 5. **触控手势 + Apple Pencil (`pv=3`) Windows Ink 压感支持**
    - 支持单指点击、拖拽、长按右键、双指平滑滚动，并升级支持 OpenDisplay `pv=3` 协议的 `pencil` 消息，通过 Windows `CreateSyntheticPointerDevice(PT_PEN)` 注入真实 1024 级压感与倾斜角。
 
+6. **iPad 扩展屏跟随主屏壁纸**
+   - 在 PadBridge 创建的虚拟屏上同步 Windows 图片背景或已运行的 Wallpaper Engine 壁纸。只调整 Windows 副屏，不更改 iPadOS 主屏、锁屏或电脑主屏。
+
 ---
 
 ## 快速使用
 
 1. **iPad 端**：在 App Store 安装并打开免费的 **[OpenDisplay](https://apps.apple.com/app/id6780264891)**。
-2. **电脑端**：双击运行 `build\PadBridge.exe`（或复制到任意位置运行）：
+2. **电脑端**：双击运行 `release\PadBridge.exe`（本地自行编译后为 `build\PadBridge.exe`，可复制到任意位置运行）：
    - 若首次使用**扩展屏幕**模式，点击界面下方的 **“安装/修复虚拟副屏驱动”** 完成一次管理员授权安装。
    - 若使用 **USB 有线**连接，插上数据线并在 iPad 点击“信任此电脑”（需系统装有 Apple Mobile Device Support；仅用 Wi-Fi 则无需安装）。
    - 选择 **自动双通道** + **扩展屏幕**（或 **镜像电脑主屏**），点击 **“连接 iPad”** 即可。
@@ -32,7 +35,23 @@
 
 ---
 
+## 看懂发送帧率与耗时
+
+- 点击顶部状态区的 **详情**，查看完整的设备、连接、采集与编码信息。顶部显示的是实际协商的传输目标，**发送帧率**来自最近两秒电脑端发送记录，不等于 iPad 解码或屏幕刷新帧率。接收端明确报告刷新率或 H.264 解码上限时按较低值发送；未报告时保留设置值。
+- 90 FPS 的每帧时间为 11.11 ms，60 FPS 为 16.67 ms。**采集与编码**先后执行，**排队与发送**使用独立发送线程，排队统计包含等待队列空位的时间。四列不能直接相加作为端到端延迟。帧率低于目标时，界面会根据各列耗时提示可能的瓶颈。
+- 若采集或编码耗时较高，先降低分辨率再比较；若排队或发送耗时较高，尝试降低码率。自动码率为 USB 24 Mbps、Wi-Fi 10 Mbps。
+- DXGI 复用桌面缓冲区，只有光标更新时只恢复并重绘光标区域。支持 SSSE3 的处理器自动使用向量化 BGRA → NV12 转换，其余处理器使用标量实现。颜色转换直接写入编码输入缓冲区，编码器释放最后一个引用后才允许复用。
+
+## 同步主屏壁纸
+
+- 先从托盘退出旧版，再启动新版本。关闭窗口（×）只会隐藏旧版。如果打开新版时提示旧版仍在运行，先选择托盘菜单「退出 PadBridge」，再点「重试」。选择 **扩展屏幕 · 自动创建和回收副屏**，默认勾选 **同步主屏壁纸**。如需关闭，在连接前取消勾选。设置随连接保存。镜像模式直接显示主屏；手选副屏或借用已经启用的虚拟屏时，不改壁纸。
+- 串流期间由独立线程约每 3 秒检查一次；连接状态下可在复选框旁查看结果，或通过 `status` 的 `wallpaper_status` 查看。分辨率、宽高比不同，显示的裁剪区域可能不同。
+- **Wallpaper Engine**：先启动 Wallpaper Engine，使用普通用户权限运行 PadBridge。支持托管屏幕识别、每屏独立壁纸，以及 `.pkg` 场景和常见本地视频、图片。按设备路径匹配显示器，通过 Wallpaper Engine 的命令行加载同一文件，不保证动画进度、音频或自定义参数一致。正常断开时，若副屏仍显示本次加载的文件且映射有效，会尝试恢复原选择。不要依赖此功能同步播放列表、应用类项目或跨屏布局。
+- **Windows 静态图片**：无匹配的 Wallpaper Engine 选择时，读取主屏图片并仅给虚拟显示器设置同一文件。保留 Windows 的图片定位方式，不强制改动跨屏、幻灯片或纯色模式。Windows 可能记住此虚拟屏的图片。壁纸不可用时串流仍可继续。
+
 ## 命令行用法
+
+以下示例使用本地编译目录；若使用已打包的版本，请将 `build` 换成 `release`。
 
 ```powershell
 # 启动图形界面与托盘
@@ -47,6 +66,9 @@
 # 前台启动双通道串流（USB 优先 + Wi-Fi 自动回退 + 120 FPS 扩展屏）
 .\build\PadBridge.exe run --transport auto --display-mode extend --display-position right --fps 120
 
+# 关闭自动扩展屏壁纸同步（开启用 on）
+.\build\PadBridge.exe run --display-mode extend --monitor auto --sync-wallpaper off
+
 # 运行内置端到端自动化回环自检
 .\build\PadBridge.exe --self-test
 ```
@@ -55,4 +77,12 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+可选：在已配置 C++20 编译器和 Ninja 的终端中运行离线测试（颜色转换逐字节比对、帧率协商、状态显示、配置与壁纸映射，不改真实壁纸）：
+
+```powershell
+cmake -S . -B build-tests -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-tests --target wallpaper_tests video_tests
+ctest --test-dir build-tests --output-on-failure
 ```

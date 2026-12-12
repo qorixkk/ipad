@@ -11,6 +11,7 @@
 #include "ui.hpp"
 #include "usbmux.hpp"
 #include "virtual_display.hpp"
+#include "win_text.hpp"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -28,6 +29,8 @@
 
 namespace {
 
+using pb::win::wide_to_utf8;
+
 std::atomic<bool>* g_cli_stop = nullptr;
 
 BOOL WINAPI console_ctrl_handler(DWORD ctrl_type) {
@@ -36,15 +39,6 @@ BOOL WINAPI console_ctrl_handler(DWORD ctrl_type) {
         return TRUE;
     }
     return FALSE;
-}
-
-std::string wide_to_utf8(const wchar_t* ws) {
-    if (!ws || !*ws) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 1) return {};
-    std::string out(static_cast<size_t>(len - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), len, nullptr, nullptr);
-    return out;
 }
 
 void attach_cli_console() {
@@ -92,6 +86,7 @@ void print_help() {
         "      --address <IP[:9000]>            Wi-Fi 目标地址（留空自动 mDNS 发现）\n"
         "      --display-mode extend|mirror     扩展屏幕或镜像主屏（默认 extend）\n"
         "      --display-position right|left    虚拟扩展屏位于主屏右侧或左侧（默认 right）\n"
+        "      --sync-wallpaper on|off          自动扩展屏跟随主屏壁纸（默认 on）\n"
         "      --monitor auto|\\\\.\\DISPLAY2      使用自动虚拟屏或指定已有副屏\n"
         "      --resolution native|<宽x高>      分辨率（默认 native）\n"
         "      --fps <15..120>                  目标帧率（默认 60，最高 120）\n"
@@ -211,7 +206,7 @@ int cmd_self_test() {
             cli_print("[FAIL] XML Plist 编解码测试失败: " + err + "\n");
             return 1;
         }
-        cli_print("[PASS] 1/4 JSON 与 Apple XML Plist 协议解析正常\n");
+        cli_print("[PASS] 1/5 JSON 与 Apple XML Plist 协议解析正常\n");
     }
 
     // 2. OpenDisplay framing + Annex-B H.264 normalizer test
@@ -239,7 +234,7 @@ int cmd_self_test() {
             cli_print("[FAIL] Annex-B SPS/PPS 自动补齐测试失败\n");
             return 1;
         }
-        cli_print("[PASS] 2/4 OpenDisplay 帧协议与 H.264 Annex-B 归一化正常\n");
+        cli_print("[PASS] 2/5 OpenDisplay 帧协议与 H.264 Annex-B 归一化正常\n");
     }
 
     // 3. Dual-channel Auto failover + Live Desktop Capture (DXGI/GDI) + Live MFT H.264 Streaming over TCP Loopback!
@@ -371,7 +366,7 @@ int cmd_self_test() {
             cli_print("[FAIL] 双通道 Auto 回退连接失败: " + dial_err + "\n");
             return 1;
         }
-        cli_print("[PASS] 3/4 双通道 Auto (USB 探测 -> Wi-Fi 自动切换) 握手正常 [" + conn.endpoint_label + "]\n");
+        cli_print("[PASS] 3/5 双通道 Auto (USB 探测 -> Wi-Fi 自动切换) 握手正常 [" + conn.endpoint_label + "]\n");
 
         pb::config::AppSettings cfg;
         cfg.transport_mode = pb::transport::Mode::Auto;
@@ -380,7 +375,7 @@ int cmd_self_test() {
         cfg.video.fps = 60;
         cfg.video.bitrate_mbps = 8;
 
-        pb::config::LayoutHistory lh;
+        pb::config::LayoutHistory lh(std::filesystem::path{});
         bool reopen = false;
         std::string sess_err;
         std::string cap_backend, enc_name;
@@ -408,7 +403,7 @@ int cmd_self_test() {
                       ", idr=" + std::to_string(idr_frames_rx.load()) + ", err=" + sess_err + ")\n");
             return 1;
         }
-        cli_print("[PASS] 4/4 真实桌面采集 (" + cap_backend + ") + 硬件/系统 H.264 编码 (" + enc_name +
+        cli_print("[PASS] 4/5 画面采集 (" + cap_backend + ") + 硬件/系统 H.264 编码 (" + enc_name +
                   ") -> OpenDisplay 视频流回环验证通过 (收帧=" + std::to_string(video_frames_rx.load()) +
                   ", IDR=" + std::to_string(idr_frames_rx.load()) + ")\n");
     }
@@ -528,6 +523,14 @@ int run_cli_stream(const std::vector<std::string>& args) {
         else if (a == "--address") settings.wifi_address = next_val();
         else if (a == "--display-mode") settings.display_mode = next_val();
         else if (a == "--display-position") settings.display_position = next_val();
+        else if (a == "--sync-wallpaper") {
+            auto value = next_val();
+            if (value != "on" && value != "off") {
+                cli_print("参数错误: --sync-wallpaper 只接受 on 或 off。\n");
+                return 1;
+            }
+            settings.sync_wallpaper = value == "on";
+        }
         else if (a == "--monitor") settings.monitor = next_val();
         else if (a == "--resolution") settings.video.resolution = next_val();
         else if (a == "--fps") settings.video.fps = std::atoi(next_val().c_str());

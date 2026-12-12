@@ -1,9 +1,11 @@
 #include "session.hpp"
+#include "high_res_timer.hpp"
 #include "capture.hpp"
 #include "encoder.hpp"
 #include "input.hpp"
 #include "protocol.hpp"
 #include "virtual_display.hpp"
+#include "wallpaper.hpp"
 
 #include <windows.h>
 
@@ -36,39 +38,6 @@ void append_log(const std::string& line) {
         ofs << epoch_ms_now() << " " << line << "\n";
     }
 }
-
-class HighResTimer {
-public:
-    HighResTimer() {
-        // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002 (Win10 1803+)
-        timer_ = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
-        if (!timer_) {
-            timer_ = CreateWaitableTimerW(nullptr, FALSE, nullptr);
-        }
-    }
-    ~HighResTimer() {
-        if (timer_) CloseHandle(timer_);
-    }
-    void sleep_seconds(double sec) {
-        if (sec <= 0.0) return;
-        if (!timer_) {
-            Sleep(static_cast<DWORD>(std::max(1.0, sec * 1000.0)));
-            return;
-        }
-        LARGE_INTEGER due{};
-        // Negative 100-nanosecond intervals = relative wait
-        due.QuadPart = -static_cast<LONGLONG>(sec * 10000000.0);
-        if (due.QuadPart >= 0) due.QuadPart = -1;
-        if (SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE)) {
-            WaitForSingleObject(timer_, static_cast<DWORD>(sec * 1000.0 + 15.0));
-        } else {
-            Sleep(1);
-        }
-    }
-
-private:
-    HANDLE timer_ = nullptr;
-};
 
 } // namespace
 
@@ -105,6 +74,7 @@ void StreamController::publish(RuntimeStatus st) {
         {"panel", json::Value::array({st.panel_w, st.panel_h})},
         {"capture_monitor", st.capture_monitor},
         {"capture_backend", st.capture_backend},
+        {"wallpaper_status", st.wallpaper_status},
         {"capture_size", json::Value::array({st.capture_w, st.capture_h})},
         {"stream_size", json::Value::array({st.stream_w, st.stream_h})},
         {"target_fps", st.target_fps},
@@ -132,7 +102,7 @@ bool StreamController::start(const config::AppSettings& settings, std::string* e
     if (!settings.video.validate(err)) {
         return false;
     }
-    if (settings.display_mode == "extend" && (settings.monitor.empty() || settings.monitor == "auto")) {
+    if (settings.auto_extend()) {
         if (!vdd::is_available()) {
             if (err) *err = "扩展屏幕模式需要先安装虚拟副屏组件（请点击“安装/修复虚拟副屏驱动”）。";
             return false;
@@ -234,12 +204,12 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
     bool aspect_reset_pending = false;
     std::chrono::steady_clock::time_point aspect_reset_tp{};
 
-    HighResTimer timer;
+    wallpaper::Sync wallpaper;
+    win::HighResTimer timer;
     auto next_check_tp = std::chrono::steady_clock::now();
     auto next_ping_tp = std::chrono::steady_clock::now();
     auto next_frame_tp = std::chrono::steady_clock::now();
 
-    std::vector<uint8_t> raw_bgra;
     std::vector<encoder::EncodedPacket> encoded_pkts;
     int consecutive_grab_failures = 0;
     bool clean_return = false;
@@ -256,6 +226,10 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
             st.panel_h = p->second;
         }
         st.capture_monitor = current_mon.name;
+        st.wallpaper_status = wallpaper.status();
+        if (settings.sync_wallpaper && vdd_session && vdd_session->owned_monitor_path().empty()) {
+            st.wallpaper_status = "已有虚拟副屏，保留原壁纸";
+        }
         st.capture_backend = capturer ? capturer->backend_name() : "";
         st.capture_w = current_mon.w;
         st.capture_h = current_mon.h;
@@ -332,13 +306,14 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                 break;
             }
 
+            const int new_fps = protocol::receiver_fps_limit(hello, settings.video.fps);
             if (vdd_session) {
                 auto wanted = settings.video.custom_size().value_or(*panel);
                 // Match iPad portrait/landscape orientation if using custom landscape bound
                 if (settings.video.custom_size().has_value() && panel->first < panel->second && wanted.first > wanted.second) {
                     std::swap(wanted.first, wanted.second);
                 }
-                if (!vdd_session->attach(wanted, settings.video.fps, target_mon, err)) {
+                if (!vdd_session->attach(wanted, new_fps, target_mon, err)) {
                     break;
                 }
             } else {
@@ -350,8 +325,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
             auto limits = protocol::decode_limits(hello);
             auto new_stream_size = protocol::mirror_size(target_mon.w, target_mon.h, limits,
                                                          vdd_session ? std::nullopt : settings.video.custom_size(),
-                                                         settings.video.fps);
-            int new_fps = settings.video.fps;
+                                                         new_fps);
 
             // The receiver fits the video into its panel. Convert iPad points to
             // capture pixels so the cursor stays legible after encoding and display.
@@ -408,6 +382,9 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                 next_frame_tp = std::chrono::steady_clock::now();
             }
 
+            if (settings.sync_wallpaper && vdd_session && !reset_layout) {
+                wallpaper.follow(vdd_session->owned_monitor_path());
+            }
             publish_fn(make_status(reset_layout ? "dialing" : "streaming",
                                    reset_layout ? "正在同步 iPad 画面比例…" : ("已连接 · " + conn.endpoint_label)));
             next_check_tp = std::chrono::steady_clock::now() + std::chrono::seconds(1);
@@ -451,7 +428,8 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         // Capture -> H.264 Encode -> Ordered Bounded Send
         int64_t cap_epoch = epoch_ms_now();
         auto t_cap0 = std::chrono::steady_clock::now();
-        if (!capturer->grab(raw_bgra, err)) {
+        const uint8_t* raw_bgra = capturer->grab(err);
+        if (!raw_bgra) {
             if (++consecutive_grab_failures >= 15) {
                 if (err && err->empty()) *err = "桌面画面采集连续失败（可能处于受保护桌面或锁屏）。";
                 break;
@@ -462,7 +440,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         }
         consecutive_grab_failures = 0;
         auto t_enc0 = std::chrono::steady_clock::now();
-        if (!h264->encode_bgra(raw_bgra.data(), current_mon.w, current_mon.h, encoded_pkts, err)) {
+        if (!h264->encode_bgra(raw_bgra, current_mon.w, current_mon.h, encoded_pkts, err)) {
             break;
         }
         auto t_enc1 = std::chrono::steady_clock::now();
@@ -471,7 +449,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         double enc_ms = std::chrono::duration<double, std::milli>(t_enc1 - t_enc0).count();
 
         if (!encoded_pkts.empty()) {
-            if (!sender.submit_video(encoded_pkts, cap_epoch, cap_ms, enc_ms)) {
+            if (!sender.submit_video(std::move(encoded_pkts), cap_epoch, cap_ms, enc_ms)) {
                 if (err) *err = sender.error();
                 break;
             }
@@ -496,7 +474,7 @@ void StreamController::worker_main(config::AppSettings settings) {
 
     vdd::recover_orphan();
     std::unique_ptr<vdd::VirtualDisplaySession> vdd_session;
-    if (settings.display_mode == "extend" && (settings.monitor.empty() || settings.monitor == "auto")) {
+    if (settings.auto_extend()) {
         vdd_session = std::make_unique<vdd::VirtualDisplaySession>(settings.display_position);
     }
 

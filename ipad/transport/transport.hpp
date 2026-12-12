@@ -81,7 +81,7 @@ public:
 
     // Blocks if 1 video frame is already queued waiting for TCP send, keeping latency minimal.
     // `encoded_aus`: list of (annexb_au, is_idr) for the captured frame.
-    bool submit_video(const std::vector<std::pair<std::vector<uint8_t>, bool>>& encoded_aus,
+    bool submit_video(std::vector<std::pair<std::vector<uint8_t>, bool>>&& encoded_aus,
                       int64_t captured_epoch_ms,
                       double capture_ms,
                       double encode_ms,

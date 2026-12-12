@@ -38,6 +38,9 @@ public:
     // aligns it on Left or Right of the desktop without modifying physical monitors, and returns its MonitorInfo.
     bool attach(std::pair<int, int> wanted, int refresh_hz, capture::MonitorInfo& out_mon, std::string* err = nullptr);
 
+    // The CCD device path is stable across moves. Never customize a borrowed output.
+    const std::string& owned_monitor_path() const { return owned_monitor_path_; }
+
     // Detaches from Windows desktop topology and disables the PnP device so no ghost display remains.
     void close();
 
@@ -46,6 +49,7 @@ private:
     bool attached_ = false;
     bool borrowed_ = false;
     std::string monitor_name_;
+    std::string owned_monitor_path_;
     std::pair<int, int> last_wanted_{0, 0};
     int last_refresh_ = 0;
     bool has_placed_pos_ = false;

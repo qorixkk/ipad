@@ -1,5 +1,6 @@
 #include "virtual_display.hpp"
 #include "config.hpp"
+#include "win_text.hpp"
 
 #include <windows.h>
 #include <setupapi.h>
@@ -22,28 +23,13 @@ namespace pb::vdd {
 
 namespace {
 
+using pb::win::wide_to_utf8;
+using pb::win::utf8_to_wide;
+
 constexpr const wchar_t* kHardwareId = L"Root\\MttVDD";
 // Display class GUID: {4d36e968-e325-11ce-bfc1-08002be10318}
 const GUID kGuidDevClassDisplay =
     {0x4d36e968, 0xe325, 0x11ce, {0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18}};
-
-std::string wide_to_utf8(const wchar_t* ws) {
-    if (!ws || !*ws) return {};
-    int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 1) return {};
-    std::string out(static_cast<size_t>(len - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), len, nullptr, nullptr);
-    return out;
-}
-
-std::wstring utf8_to_wide(const std::string& s) {
-    if (s.empty()) return {};
-    int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    if (len <= 1) return {};
-    std::wstring out(static_cast<size_t>(len - 1), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), len);
-    return out;
-}
 
 std::string to_upper(std::string s) {
     for (char& c : s) {
@@ -811,6 +797,7 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
         const auto active = find_ccd_virtual_target(nullptr, QDC_ONLY_ACTIVE_PATHS);
         if (_stricmp(active.gdi_source_name.c_str(), monitor_name_.c_str()) == 0 &&
             get_extended_monitor(active, out_mon)) {
+            if (!borrowed_) owned_monitor_path_ = active.target_monitor_path;
             return true;
         }
     }
@@ -896,6 +883,7 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
         const auto active = find_ccd_virtual_target(&vst.path, QDC_ONLY_ACTIVE_PATHS);
         if (get_extended_monitor(active, out_mon)) {
             monitor_name_ = out_mon.name;
+            if (!borrowed_) owned_monitor_path_ = active.target_monitor_path;
             return true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -912,6 +900,7 @@ void VirtualDisplaySession::close() {
     attached_ = false;
     borrowed_ = false;
     monitor_name_.clear();
+    owned_monitor_path_.clear();
     last_wanted_ = {0, 0};
     last_refresh_ = 0;
     has_placed_pos_ = false;

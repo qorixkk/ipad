@@ -58,7 +58,8 @@ json::Value decode_control(const std::vector<uint8_t>& payload);
 
 std::optional<std::pair<int, int>> panel_pixels(const json::Value& hello);
 DecodeLimits decode_limits(const json::Value& hello);
-int receiver_fps_limit(const json::Value& hello);
+// Limit the requested rate only when the receiver explicitly advertises a cap.
+int receiver_fps_limit(const json::Value& hello, int requested_fps);
 
 bool validate_hello(const json::Value& hello, const std::string& expected_id, std::string* err = nullptr);
 

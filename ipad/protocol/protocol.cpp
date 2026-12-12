@@ -218,17 +218,12 @@ DecodeLimits decode_limits(const json::Value& hello) {
     return lim;
 }
 
-int receiver_fps_limit(const json::Value& hello) {
-    auto lim = decode_limits(hello);
-    int rate = 60;
-    const auto& r = hello.get("displayMaxFrameRate");
-    if (r.is_int() && r.as_int() >= 1) {
-        rate = static_cast<int>(r.as_int());
+int receiver_fps_limit(const json::Value& hello, int requested_fps) {
+    double fps = std::max(1, requested_fps);
+    for (auto cap : {pos_num(hello.get("displayMaxFrameRate")), decode_limits(hello).max_fps}) {
+        if (cap && *cap >= 1) fps = std::min(fps, *cap);
     }
-    if (lim.max_fps.has_value() && *lim.max_fps >= 1.0) {
-        rate = std::min(rate, static_cast<int>(*lim.max_fps));
-    }
-    return std::max(1, rate);
+    return static_cast<int>(fps);
 }
 
 bool validate_hello(const json::Value& hello, const std::string& expected_id, std::string* err) {

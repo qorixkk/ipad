@@ -39,7 +39,8 @@ public:
     virtual int height() const = 0;
 
     // Captures latest BGRA desktop frame (width * height * 4 bytes) including real Windows cursor.
-    virtual bool grab(std::vector<uint8_t>& out_bgra, std::string* err = nullptr) = 0;
+    // Borrowed until the next grab() or capturer destruction; nullptr on failure.
+    virtual const uint8_t* grab(std::string* err = nullptr) = 0;
 };
 
 // Creates DXGI Desktop Duplication capturer first, automatically falling back to GDI BitBlt.

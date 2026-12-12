@@ -99,6 +99,7 @@ json::Value AppSettings::to_json() const {
         {"display_mode", display_mode},
         {"monitor", monitor},
         {"display_position", display_position},
+        {"sync_wallpaper", sync_wallpaper},
         {"receiver_id", receiver_id},
         {"video", video.to_json()}
     });
@@ -119,6 +120,7 @@ AppSettings AppSettings::from_json(const json::Value& v) {
         std::string dp = v.get("display_position").as_string();
         if (dp == "left" || dp == "right") s.display_position = dp;
     }
+    s.sync_wallpaper = v.get("sync_wallpaper").as_bool(s.sync_wallpaper);
     if (v.get("receiver_id").is_string()) s.receiver_id = v.get("receiver_id").as_string();
     if (v.contains("video")) s.video = VideoOptions::from_json(v.get("video"));
     return s;
@@ -187,9 +189,9 @@ bool save_settings(const AppSettings& s) {
     return write_json_atomic(settings_path(), s.to_json());
 }
 
-LayoutHistory::LayoutHistory()
-    : path_(runtime_dir() / L"receiver-layout.json"),
-      prev_(read_json_file(path_)) {}
+LayoutHistory::LayoutHistory(std::filesystem::path path)
+    : path_(std::move(path)),
+      prev_(path_.empty() ? json::Value::object() : read_json_file(path_)) {}
 
 bool LayoutHistory::needs_reset(const std::string& receiver_id, std::pair<int, int> size) const {
     if (receiver_id.empty()) return false;
@@ -212,7 +214,7 @@ void LayoutHistory::remember(const std::string& receiver_id, std::pair<int, int>
         {"size", json::Value::array({size.first, size.second})}
     });
     if (rec.dump() != prev_.dump()) {
-        write_json_atomic(path_, rec);
+        if (!path_.empty()) write_json_atomic(path_, rec);
         prev_ = std::move(rec);
     }
 }

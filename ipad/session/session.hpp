@@ -22,6 +22,7 @@ struct RuntimeStatus {
     int panel_h = 0;
     std::string capture_monitor;
     std::string capture_backend;
+    std::string wallpaper_status;
     int capture_w = 0;
     int capture_h = 0;
     int stream_w = 0;
