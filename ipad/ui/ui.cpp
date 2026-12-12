@@ -165,7 +165,7 @@ void refresh_vdd_banner(AppUiState* st) {
 
     std::wstring text = L"虚拟副屏  ";
     if (vs.pnp_installed && vs.task_ready) text += L"已就绪";
-    else if (vs.pnp_installed) text += L"待配置";
+    else if (vs.pnp_installed) text += L"启停任务待修复";
     else text += L"未安装";
     text += mux ? L"     |     Apple USB  已就绪" : L"     |     Apple USB  未检测到，仍可用 Wi-Fi";
     SetWindowTextW(st->lbl_vdd, text.c_str());
@@ -334,7 +334,8 @@ void run_doctor_dialog(AppUiState* st) {
     if (vs.pnp_installed && vs.task_ready) {
         report += L"已就绪 (" + utf8_to_wide(vs.instance_id) + (vs.device_disabled ? L", 空闲已停靠)" : L", 已启用)");
     } else {
-        report += L"未就绪（点击主界面“安装/修复虚拟副屏驱动”可一键安装）";
+        report += vs.pnp_installed ? utf8_to_wide(vs.task_error) : L"未安装虚拟副屏驱动。";
+        report += L"请点击主界面的“安装/修复虚拟副屏驱动”。";
     }
     report += L"\r\n\r\n4. Apple USB 通道 (usbmuxd 127.0.0.1:27015)：\r\n   ";
     if (!mux) {

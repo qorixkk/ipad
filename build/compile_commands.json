@@ -55,6 +55,12 @@
 },
 {
   "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/ipad/common -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/wallpaper -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -o CMakeFiles\\PadBridgeCore.dir\\ipad\\encoder\\nv12.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\ipad\\encoder\\nv12.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/ipad/encoder/nv12.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridgeCore.dir/ipad/encoder/nv12.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
   "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/ipad/common -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/wallpaper -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -o CMakeFiles\\PadBridgeCore.dir\\ipad\\virtual_disaply\\virtual_display.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\ipad\\virtual_disaply\\virtual_display.cpp",
   "file": "C:/Users/PC/Desktop/ipad/ipad/virtual_disaply/virtual_display.cpp",
   "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridgeCore.dir/ipad/virtual_disaply/virtual_display.cpp.obj"
@@ -100,6 +106,12 @@
   "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/ipad/ui -IC:/Users/PC/Desktop/ipad/ipad/common -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/wallpaper -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -g -std=c++20 -municode -Wall -Wextra -Wno-unused-parameter -O2 -o CMakeFiles\\PadBridge.dir\\ipad\\ui\\ui.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\ipad\\ui\\ui.cpp",
   "file": "C:/Users/PC/Desktop/ipad/ipad/ui/ui.cpp",
   "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/ipad/ui/ui.cpp.obj"
+},
+{
+  "directory": "C:/Users/PC/Desktop/ipad/build",
+  "command": "\"D:\\CLion 2026.1.2\\bin\\mingw\\bin\\g++.exe\" -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00 -IC:/Users/PC/Desktop/ipad/ipad/ui -IC:/Users/PC/Desktop/ipad/ipad/common -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/wallpaper -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -g -std=c++20 -municode -Wall -Wextra -Wno-unused-parameter -O2 -o CMakeFiles\\PadBridge.dir\\ipad\\ui\\dashboard.cpp.obj -c C:\\Users\\PC\\Desktop\\ipad\\ipad\\ui\\dashboard.cpp",
+  "file": "C:/Users/PC/Desktop/ipad/ipad/ui/dashboard.cpp",
+  "output": "C:/Users/PC/Desktop/ipad/build/CMakeFiles/PadBridge.dir/ipad/ui/dashboard.cpp.obj"
 },
 {
   "directory": "C:/Users/PC/Desktop/ipad/build",

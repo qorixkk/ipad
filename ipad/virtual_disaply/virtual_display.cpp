@@ -1,5 +1,6 @@
 #include "virtual_display.hpp"
 #include "config.hpp"
+#include "display_tasks.hpp"
 #include "win_text.hpp"
 
 #include <windows.h>
@@ -7,6 +8,8 @@
 #include <cfgmgr32.h>
 #include <newdev.h>
 #include <shellapi.h>
+#include <taskschd.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <set>
 #include <thread>
 #include <vector>
@@ -116,6 +120,68 @@ std::vector<PnpVddDevice> find_vdd_pnp_devices() {
 
     SetupDiDestroyDeviceInfoList(hinfo);
     return out;
+}
+
+// Checking the two files alone cannot tell whether Windows can actually
+// launch them. Read back both registered actions without starting a task.
+std::string check_control_tasks(const std::string& instance_id) {
+    const auto dir = control_dir();
+    const auto script = dir / L"display_control.ps1";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(script, ec)) return "缺少副屏控制脚本。";
+    const auto device = config::read_json_file(dir / L"device.json");
+    if (_stricmp(device.get("instance_id").as_string().c_str(), instance_id.c_str()) != 0) {
+        return "副屏控制配置与设备不匹配。";
+    }
+
+    struct Apartment {
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        ~Apartment() { if (SUCCEEDED(hr)) CoUninitialize(); }
+    } com;
+    if (FAILED(com.hr) && com.hr != RPC_E_CHANGED_MODE) return "无法初始化任务计划程序。";
+    using Microsoft::WRL::ComPtr;
+    using Bstr = std::unique_ptr<wchar_t, decltype(&SysFreeString)>;
+    ComPtr<ITaskService> service;
+    ComPtr<ITaskFolder> folder;
+    Bstr path(SysAllocString(L"\\PadBridgeDisplayControl"), SysFreeString);
+    VARIANT empty{};
+    if (!path || FAILED(CoCreateInstance(__uuidof(TaskScheduler), nullptr, CLSCTX_INPROC_SERVER,
+                                         IID_PPV_ARGS(service.GetAddressOf()))) ||
+        FAILED(service->Connect(empty, empty, empty, empty)) ||
+        FAILED(service->GetFolder(path.get(), folder.GetAddressOf()))) {
+        return "无法读取副屏启停计划任务。";
+    }
+    for (bool enable : {true, false}) {
+        Bstr name(SysAllocString(enable ? L"Enable" : L"Disable"), SysFreeString);
+        ComPtr<IRegisteredTask> task;
+        ComPtr<ITaskDefinition> definition;
+        ComPtr<ITaskSettings> settings;
+        ComPtr<IActionCollection> actions;
+        ComPtr<IAction> action;
+        ComPtr<IExecAction> exec;
+        VARIANT_BOOL enabled = VARIANT_FALSE, on_demand = VARIANT_FALSE;
+        LONG count = 0;
+        std::string label = enable ? "启用副屏任务" : "停用副屏任务";
+        if (!name || FAILED(folder->GetTask(name.get(), task.GetAddressOf())) ||
+            FAILED(task->get_Enabled(&enabled)) || !enabled ||
+            FAILED(task->get_Definition(definition.GetAddressOf())) ||
+            FAILED(definition->get_Settings(settings.GetAddressOf())) ||
+            FAILED(settings->get_AllowDemandStart(&on_demand)) || !on_demand) {
+            return label + "不存在、已禁用或不允许手动启动。";
+        }
+        if (FAILED(definition->get_Actions(actions.GetAddressOf())) ||
+            FAILED(actions->get_Count(&count)) || count != 1 ||
+            FAILED(actions->get_Item(1, action.GetAddressOf())) || FAILED(action.As(&exec))) {
+            return label + "的执行操作无效。";
+        }
+        BSTR raw = nullptr;
+        HRESULT hr = exec->get_Arguments(&raw);
+        Bstr args(raw, SysFreeString);
+        if (FAILED(hr) || !args || !tasks::valid_arguments(args.get(), script.wstring(), enable)) {
+            return label + "的脚本路径或参数无效。";
+        }
+    }
+    return {};
 }
 
 bool run_powershell_hidden(const std::wstring& command, DWORD timeout_ms = 35000) {
@@ -564,16 +630,21 @@ DriverStatus query_status() {
         st.device_disabled = devs[0].disabled;
         st.instance_id = devs[0].instance_id;
     }
-    std::error_code ec;
-    st.task_ready = st.is_admin ||
-                    (std::filesystem::is_regular_file(control_dir() / L"display_control.ps1", ec) &&
-                     std::filesystem::is_regular_file(control_dir() / L"device.json", ec));
+    if (st.pnp_installed) {
+        st.task_error = check_control_tasks(st.instance_id);
+        st.task_ready = st.task_error.empty();
+    }
     return st;
 }
 
-bool is_available() {
+bool is_available(std::string* err) {
     auto st = query_status();
-    return st.pnp_installed && st.task_ready;
+    if (st.pnp_installed && (st.is_admin || st.task_ready)) return true;
+    if (err) {
+        *err = st.pnp_installed ? st.task_error : "未检测到虚拟副屏驱动。";
+        *err += "请点击“安装/修复虚拟副屏驱动”并允许管理员授权，或改用“镜像主屏”。";
+    }
+    return false;
 }
 
 void recover_orphan() {
@@ -759,13 +830,19 @@ bool install_or_repair_driver(bool interactive, std::string* err) {
         L"  $d.Settings.DisallowStartIfOnBatteries=$false; $d.Settings.StopIfGoingOnBatteries=$false; "
         L"  $d.Settings.ExecutionTimeLimit='PT30S'; $d.Settings.MultipleInstances=2; "
         L"  $a=$d.Actions.Create(0); $a.Path=$ps; "
-        L"  $a.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"' + $script + '\" -Enabled ' + $en; "
+        + std::wstring(tasks::kAssignArguments) +
         L"  if (-not $en) { $null=$d.Triggers.Create(8) }; "
         L"  $null=$f.RegisterTaskDefinition($n,$d,6,'SYSTEM',$null,5,$sec) "
         L"}";
 
     if (!run_powershell_hidden(ps_task, 30000)) {
         if (err) *err = "注册免提权计划任务 (\\PadBridgeDisplayControl) 失败。";
+        return false;
+    }
+
+    const auto task_error = check_control_tasks(devs[0].instance_id);
+    if (!task_error.empty()) {
+        if (err) *err = "注册后检查失败：" + task_error;
         return false;
     }
 

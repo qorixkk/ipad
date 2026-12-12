@@ -35,6 +35,10 @@
 
 ---
 
+## 扩展屏连接故障
+
+如果 Wi-Fi 已连通，却提示“启停虚拟显示设备失败”，先退出托盘里的旧版，再用新版打开 **环境诊断**。若显示“启停任务待修复”或脚本路径无效，点击新版的 **安装/修复虚拟副屏驱动**，授权一次后重连。旧版可能在修复时丢失 `Program Files` 路径的引号，导致 Windows 无法运行启停脚本。仅用 Wi-Fi 时无需安装 Apple USB 服务。
+
 ## 看懂发送帧率与耗时
 
 - 点击顶部状态区的 **详情**，查看完整的设备、连接、采集与编码信息。顶部显示的是实际协商的传输目标，**发送帧率**来自最近两秒电脑端发送记录，不等于 iPad 解码或屏幕刷新帧率。接收端明确报告刷新率或 H.264 解码上限时按较低值发送；未报告时保留设置值。
@@ -79,10 +83,10 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-可选：在已配置 C++20 编译器和 Ninja 的终端中运行离线测试（颜色转换逐字节比对、帧率协商、状态显示、配置与壁纸映射，不改真实壁纸）：
+可选：在已配置 C++20 编译器和 Ninja 的终端中运行离线测试（颜色转换逐字节比对、帧率协商、状态显示、配置、壁纸映射与副屏任务参数，不改真实壁纸或计划任务）：
 
 ```powershell
 cmake -S . -B build-tests -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-tests --target wallpaper_tests video_tests
+cmake --build build-tests --target wallpaper_tests video_tests display_task_tests
 ctest --test-dir build-tests --output-on-failure
 ```

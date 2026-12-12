@@ -10,14 +10,15 @@ namespace pb::vdd {
 struct DriverStatus {
     bool pnp_installed = false;       // Root\MttVDD PnP device exists
     bool device_disabled = false;     // Currently parked / disabled
-    bool task_ready = false;          // \PadBridgeDisplayControl scheduled tasks exist or process is Admin
+    bool task_ready = false;          // Both control tasks and their helper were checked.
     bool is_admin = false;
     std::string instance_id;
+    std::string task_error;
 };
 
 DriverStatus query_status();
 
-bool is_available();
+bool is_available(std::string* err = nullptr);
 
 // Recover and park any orphaned virtual display recorded by a previous crashed session.
 void recover_orphan();

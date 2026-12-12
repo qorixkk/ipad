@@ -102,12 +102,7 @@ bool StreamController::start(const config::AppSettings& settings, std::string* e
     if (!settings.video.validate(err)) {
         return false;
     }
-    if (settings.auto_extend()) {
-        if (!vdd::is_available()) {
-            if (err) *err = "扩展屏幕模式需要先安装虚拟副屏组件（请点击“安装/修复虚拟副屏驱动”）。";
-            return false;
-        }
-    }
+    if (settings.auto_extend() && !vdd::is_available(err)) return false;
 
     stop();
     stop_flag_.store(false);

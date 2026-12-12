@@ -166,7 +166,7 @@ int cmd_doctor() {
     auto vs = pb::vdd::query_status();
     cli_print(std::string("虚拟副屏驱动 (Root\\MttVDD): ") +
               (vs.pnp_installed ? ("已安装 [" + vs.instance_id + "]") : "未安装") +
-              " | 免提权计划任务: " + (vs.task_ready ? "已就绪" : "未配置") + "\n");
+              " | 免提权计划任务: " + (vs.task_ready ? "已就绪" : (vs.task_error.empty() ? "未配置" : vs.task_error)) + "\n");
 
     bool mux = pb::usbmux::service_reachable("127.0.0.1", 27015, 500);
     cli_print(std::string("Apple USB 服务 (127.0.0.1:27015): ") + (mux ? "运行中" : "未检测到 (Wi-Fi 仍可用)") + "\n");
