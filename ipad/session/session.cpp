@@ -124,40 +124,37 @@ void StreamController::stop() {
     running_.store(false);
 }
 
-bool StreamController::run_connected_session(transport::ConnectedSession& conn,
+StreamController::SessionEnd StreamController::run_connected_session(transport::ConnectedSession& conn,
                                              const config::AppSettings& settings,
                                              std::atomic<bool>& stop_flag,
                                              vdd::VirtualDisplaySession* vdd_session,
                                              config::LayoutHistory& layout_history,
                                              const std::function<void(const RuntimeStatus&)>& publish_fn,
-                                             bool& out_aspect_reset_reopen,
                                              std::string* err) {
-    out_aspect_reset_reopen = false;
+    SessionEnd reason = SessionEnd::Closed;
     json::Value hello = conn.hello;
     std::string expected_id = settings.receiver_id.empty() ? hello.get("id").as_string() : settings.receiver_id;
-
-    // Inbound reader thread with short 250ms recv timeout so shutdown never hangs
-    DWORD rcv_to = 250;
-    setsockopt(conn.sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&rcv_to), sizeof(rcv_to));
 
     std::mutex msg_mu;
     std::deque<json::Value> inbound_msgs;
     std::atomic<bool> reader_stop{false};
     std::atomic<bool> reader_eof{false};
     std::string reader_err;
-    std::atomic<int64_t> last_rx_ms{epoch_ms_now()};
+    bool reader_socket_error = false;
+    std::atomic<ULONGLONG> last_rx_ms{GetTickCount64()};
 
     std::thread reader([&]() {
         protocol::Deframer deframer;
         uint8_t buf[32768];
         std::vector<std::vector<uint8_t>> frames;
         while (!reader_stop.load() && !stop_flag.load()) {
-            int n = recv(conn.sock, reinterpret_cast<char*>(buf), sizeof(buf), 0);
+            int n = transport::recv_interruptible(conn.sock, buf, sizeof(buf), &reader_stop);
             if (n < 0) {
                 int werr = WSAGetLastError();
-                if (werr == WSAETIMEDOUT || werr == WSAEWOULDBLOCK) continue;
+                if (reader_stop.load() || stop_flag.load()) break;
                 std::lock_guard<std::mutex> lk(msg_mu);
-                reader_err = "与 iPad 的连接已中断。";
+                reader_socket_error = true;
+                reader_err = "与 iPad 的连接已中断（Winsock " + std::to_string(werr) + "）。";
                 reader_eof.store(true);
                 break;
             }
@@ -167,7 +164,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                 reader_eof.store(true);
                 break;
             }
-            last_rx_ms.store(epoch_ms_now());
+            last_rx_ms.store(GetTickCount64());
             frames.clear();
             std::string perr;
             if (!deframer.feed(buf, static_cast<size_t>(n), frames, &perr)) {
@@ -212,7 +209,6 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
 
     std::vector<encoder::EncodedPacket> encoded_pkts;
     int consecutive_grab_failures = 0;
-    bool clean_return = false;
 
     auto make_status = [&](const std::string& st_name, const std::string& msg_text) {
         RuntimeStatus st;
@@ -251,21 +247,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
     sender.send_control(protocol::welcome());
 
     while (!stop_flag.load()) {
-        if (!sender.ok()) {
-            if (err) *err = sender.error();
-            break;
-        }
-        if (reader_eof.load()) {
-            std::lock_guard<std::mutex> lk(msg_mu);
-            if (err) *err = reader_err.empty() ? "连接已关闭。" : reader_err;
-            break;
-        }
-        if (epoch_ms_now() - last_rx_ms.load() > 15000) {
-            if (err) *err = "iPad 接收端超过 15 秒无心跳响应，正在重连。";
-            break;
-        }
-
-        // Process inbound control messages
+        // Process a final closing/sleeping message before treating EOF as link loss.
         bool session_closed_by_peer = false;
         for (int i = 0; i < 128; ++i) {
             json::Value msg;
@@ -299,6 +281,23 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
             }
         }
         if (session_closed_by_peer) break;
+        if (reader_eof.load()) {
+            std::lock_guard<std::mutex> lk(msg_mu);
+            if (reader_socket_error && sender.first_video_sent()) reason = SessionEnd::LostStream;
+            if (err) *err = reader_err.empty() ? "连接已关闭。" : reader_err;
+            break;
+        }
+        if (!sender.ok()) {
+            if (sender.first_video_sent()) reason = SessionEnd::LostStream;
+            if (err) *err = sender.error();
+            break;
+        }
+        const auto last_rx = last_rx_ms.load();
+        if (GetTickCount64() - last_rx > 15000) {
+            if (sender.first_video_sent()) reason = SessionEnd::LostStream;
+            if (err) *err = "iPad 接收端超过 15 秒无心跳响应，正在重连。";
+            break;
+        }
 
         auto now = std::chrono::steady_clock::now();
 
@@ -420,8 +419,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         }
 
         if (aspect_reset_pending && now >= aspect_reset_tp) {
-            out_aspect_reset_reopen = true;
-            clean_return = true;
+            reason = SessionEnd::ReopenForAspect;
             break;
         }
 
@@ -430,6 +428,11 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
             timer.sleep_seconds(std::min(rem_s, 0.004));
             continue;
         }
+
+        // On slow Wi-Fi, yield before encoding so input and heartbeat processing
+        // can continue without dropping an already encoded H.264 reference frame.
+        if (conn.active_mode == transport::Mode::Wifi &&
+            !sender.wait_for_video_slot(std::chrono::milliseconds(4))) continue;
 
         // Capture -> H.264 Encode -> Ordered Bounded Send
         int64_t cap_epoch = epoch_ms_now();
@@ -458,6 +461,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
 
         if (!encoded_pkts.empty()) {
             if (!sender.submit_video(std::move(encoded_pkts), cap_epoch, cap_ms, enc_ms)) {
+                if (sender.first_video_sent()) reason = SessionEnd::LostStream;
                 if (err) *err = sender.error();
                 break;
             }
@@ -474,7 +478,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
     sender.close();
     if (reader.joinable()) reader.join();
     if (injector) injector->release_all();
-    return clean_return || stop_flag.load();
+    return stop_flag.load() ? SessionEnd::Stopped : reason;
 }
 
 void StreamController::worker_main(config::AppSettings settings) {
@@ -488,6 +492,8 @@ void StreamController::worker_main(config::AppSettings settings) {
 
     config::LayoutHistory layout_history;
     std::string cached_wifi = settings.last_wifi_endpoint;
+    std::string retry_wifi_id;
+    std::string last_dial_error;
     int reconnects = 0;
 
     RuntimeStatus init_st;
@@ -500,15 +506,20 @@ void StreamController::worker_main(config::AppSettings settings) {
         transport::ConnectedSession conn;
         std::string dial_err;
 
-        bool dialed = transport::dial_receiver(settings.transport_mode,
-                                               settings.wifi_address,
-                                               cached_wifi,
-                                               settings.receiver_id,
-                                               conn,
-                                               &dial_err);
+        // Keep the desktop only for the bounded recovery window on the same iPad.
+        const bool quick_retry = !retry_wifi_id.empty();
+        const bool dialed = quick_retry
+            ? transport::redial_wifi(cached_wifi, retry_wifi_id, conn, &dial_err, stop_flag_)
+            : transport::dial_receiver(settings.transport_mode, settings.wifi_address, cached_wifi,
+                                       settings.receiver_id, conn, &dial_err, 9000, "127.0.0.1", 27015, &stop_flag_);
+        retry_wifi_id.clear();
         if (!dialed) {
             if (stop_flag_.load()) break;
             if (vdd_session) vdd_session->close();
+            if (last_dial_error != dial_err) {
+                append_log("Connection attempt failed (" + dial_err + ")");
+                last_dial_error = dial_err;
+            }
 
             RuntimeStatus wait_st;
             wait_st.state = (reconnects > 0) ? "reconnecting" : "dialing";
@@ -529,11 +540,11 @@ void StreamController::worker_main(config::AppSettings settings) {
             config::save_settings(settings);
         }
 
-        append_log("Connected via " + conn.endpoint_label);
-        bool reopen_for_aspect = false;
+        last_dial_error.clear();
+        append_log((quick_retry ? "Reconnected to same iPad via " : "Connected via ") + conn.endpoint_label);
         std::string session_err;
 
-        run_connected_session(
+        const auto reason = run_connected_session(
             conn,
             settings,
             stop_flag_,
@@ -543,7 +554,6 @@ void StreamController::worker_main(config::AppSettings settings) {
                 st.reconnect_count = reconnects;
                 publish(std::move(st));
             },
-            reopen_for_aspect,
             &session_err);
 
         closesocket(conn.sock);
@@ -551,7 +561,7 @@ void StreamController::worker_main(config::AppSettings settings) {
 
         if (stop_flag_.load()) break;
 
-        if (reopen_for_aspect) {
+        if (reason == SessionEnd::ReopenForAspect) {
             append_log("Reopening video socket once for iPad aspect-ratio sync (keeping virtual display)");
             for (int i = 0; i < 35 && !stop_flag_.load(); ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -559,18 +569,24 @@ void StreamController::worker_main(config::AppSettings settings) {
             continue;
         }
 
-        // Unexpected disconnect: withdraw virtual display so windows return to primary monitor while waiting to reconnect
-        if (vdd_session) vdd_session->close();
+        if (reason == SessionEnd::LostStream && conn.active_mode == transport::Mode::Wifi &&
+            !conn.wifi_endpoint.empty() && !conn.receiver_id.empty()) {
+            retry_wifi_id = conn.receiver_id;
+        } else if (vdd_session) {
+            vdd_session->close();
+        }
         ++reconnects;
         append_log("Disconnected (" + session_err + "), entering auto-reconnect #" + std::to_string(reconnects));
 
         RuntimeStatus rec_st;
         rec_st.state = "reconnecting";
         rec_st.reconnect_count = reconnects;
-        rec_st.message = (session_err.empty() ? "连接中断" : session_err) + " · 正在自动重连…";
+        rec_st.message = (session_err.empty() ? "连接中断" : session_err) +
+                         (retry_wifi_id.empty() ? " · 正在自动重连…" : " · 正在快速重连原 iPad…");
         publish(rec_st);
 
-        for (int i = 0; i < 12 && !stop_flag_.load(); ++i) {
+        const int delay_ticks = retry_wifi_id.empty() ? 12 : 2;
+        for (int i = 0; i < delay_ticks && !stop_flag_.load(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }

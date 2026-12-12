@@ -15,7 +15,7 @@
 3. **Windows Media Foundation (MFT) 硬件优先零 B 帧 H.264 编码**
    - 自动探测并自检 NVIDIA NVENC / AMD AMF / Intel QSV 硬件 MFT 编码器（开启 `AVLowLatencyMode`、零 B 帧、支持 `15 ~ 120 FPS`），无硬编环境自动回退系统内置 H.264 MFT，无需捆绑庞大的 FFmpeg DLL。
 4. **虚拟扩展屏自动启停 (`Virtual-Display-Driver` + Windows CCD 拓扑管理)**
-   - 与原版 `PadBridge` 驱动目录和 `\PadBridgeDisplayControl` 免提权计划任务完全兼容，连接时自动在主屏**左侧**或**右侧**挂载 iPad 原生分辨率（支持 60/90/120Hz）扩展副屏，断线或退出自动停用收回，绝不残留幽灵屏幕。
+   - 与原版 `PadBridge` 驱动目录和 `\PadBridgeDisplayControl` 免提权计划任务兼容，连接时自动在主屏**左侧**或**右侧**挂载 iPad 原生分辨率（支持 60/90/120Hz）扩展副屏。手动断开、退出或自动重连失败后收回程序创建的副屏。
 5. **触控手势 + Apple Pencil (`pv=3`) Windows Ink 压感支持**
    - 支持单指点击、拖拽、长按右键、双指平滑滚动，并升级支持 OpenDisplay `pv=3` 协议的 `pencil` 消息，通过 Windows `CreateSyntheticPointerDevice(PT_PEN)` 注入真实 1024 级压感与倾斜角。
 
@@ -36,6 +36,12 @@
 ---
 
 ## 扩展屏连接故障
+
+Wi-Fi 建立 TCP 连接后，程序最多等待 5 秒接收完整的 OpenDisplay 握手。若显示「已连通，但 OpenDisplay 未回应握手」，请让 iPad 保持唤醒、应用在前台。若显示「无法连接 Wi-Fi 接收端」，请确认两台设备在同一可互访的网络，核对 iPad 上显示的地址。
+
+Wi-Fi 发送队列满时，程序会先等待空位再采集下一帧，等待期间继续处理心跳和触控消息。网络拥堵时发送帧率可能暂时下降，已编码的参考帧仍按顺序发送。
+
+Wi-Fi 串流中发生套接字错误或心跳超时，且已知接收端 ID 时，程序在约 0.2 秒后开始向原地址快速重连，核对设备 ID。重试期间暂时保留副屏和窗口位置，画面会暂停。约 10 秒内仍未恢复时收回副屏，继续正常自动重连。手动断开可提前结束等待。点击「详情」可查看本次会话的自动重连次数。状态文件中的 `reconnect_count` 统计已建立连接后触发的重连，不累计每一次拨号失败。
 
 如果 Wi-Fi 已连通，却提示“启停虚拟显示设备失败”，先退出托盘里的旧版，再用新版打开 **环境诊断**。若显示“启停任务待修复”或脚本路径无效，点击新版的 **安装/修复虚拟副屏驱动**，授权一次后重连。旧版可能在修复时丢失 `Program Files` 路径的引号，导致 Windows 无法运行启停脚本。仅用 Wi-Fi 时无需安装 Apple USB 服务。
 
@@ -102,6 +108,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 ```powershell
 cmake -S . -B build-tests -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-tests --target wallpaper_tests video_tests display_task_tests
+cmake --build build-tests --target wallpaper_tests video_tests display_task_tests transport_tests
 ctest --test-dir build-tests --output-on-failure
 ```

@@ -12,6 +12,8 @@ namespace pb::transport {
 
 namespace {
 
+using Clock = std::chrono::steady_clock;
+
 std::string trim(std::string s) {
     size_t a = 0, b = s.size();
     while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
@@ -31,30 +33,64 @@ uint32_t read_be32(const uint8_t* p) {
            static_cast<uint32_t>(p[3]);
 }
 
-bool read_initial_hello(SOCKET s, const std::string& expected_id, json::Value& out_hello, std::string* err) {
-    DWORD tv_ms = 2500;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv_ms), sizeof(tv_ms));
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&tv_ms), sizeof(tv_ms));
+bool read_initial_hello(SOCKET s, const std::string& expected_id, json::Value& out_hello, std::string* err,
+                        Clock::time_point deadline, const std::atomic<bool>* stop) {
+    // One deadline for both the header and its payload, even for a fragmented hello.
+    auto read_part = [&](uint8_t* data, int remaining) {
+        while (remaining > 0) {
+            const int n = recv_interruptible(s, data, remaining, stop, deadline);
+            if (n <= 0) {
+                const int code = n < 0 ? WSAGetLastError() : 0;
+                if (err) {
+                    if (code == WSAETIMEDOUT) *err = "已连通，但 OpenDisplay 未回应握手，请在 iPad 上保持应用前台运行。";
+                    else if (!code) *err = "接收端在握手完成前已关闭连接。";
+                    else *err = "OpenDisplay 握手中断（Winsock " + std::to_string(code) + "）。";
+                }
+                return false;
+            }
+            data += n;
+            remaining -= n;
+        }
+        return true;
+    };
 
     uint8_t len_buf[4];
-    if (!recv_exact(s, len_buf, 4)) {
-        if (err) *err = "等待 OpenDisplay 接收端握手超时（请确认 iPad 已打开 OpenDisplay）。";
-        return false;
-    }
+    if (!read_part(len_buf, 4)) return false;
     uint32_t sz = read_be32(len_buf);
     if (sz == 0 || sz >= protocol::MAX_INBOUND) {
         if (err) *err = "OpenDisplay 握手帧长度异常。";
         return false;
     }
     std::vector<uint8_t> payload(sz);
-    if (!recv_exact(s, payload.data(), sz)) {
-        if (err) *err = "读取 OpenDisplay hello 载荷失败。";
-        return false;
-    }
+    if (!read_part(payload.data(), static_cast<int>(sz))) return false;
     out_hello = protocol::decode_control(payload);
     if (!protocol::validate_hello(out_hello, expected_id, err)) {
         return false;
     }
+    return true;
+}
+
+bool open_wifi(const std::string& host, uint16_t port, const std::string& expected_id,
+               ConnectedSession& out, std::string* err, const std::atomic<bool>* stop,
+               Clock::time_point deadline = Clock::time_point::max()) {
+    using namespace std::chrono;
+    const auto left = duration_cast<milliseconds>(deadline - Clock::now()).count();
+    if (left <= 0 || (stop && stop->load())) return false;
+    const int timeout = static_cast<int>(std::min<int64_t>(2200, left));
+    SOCKET s = connect_tcp(host, port, timeout, err);
+    if (s == INVALID_SOCKET) return false;
+    configure_video_socket(s);
+    json::Value hello;
+    if (!read_initial_hello(s, expected_id, hello, err, std::min(deadline, Clock::now() + seconds(5)), stop)) {
+        closesocket(s);
+        return false;
+    }
+    out.sock = s;
+    out.active_mode = Mode::Wifi;
+    out.wifi_endpoint = format_endpoint(host, port);
+    out.endpoint_label = "Wi-Fi (" + out.wifi_endpoint + ")";
+    out.receiver_id = hello.get("id").as_string();
+    out.hello = std::move(hello);
     return true;
 }
 
@@ -177,6 +213,27 @@ bool recv_exact(SOCKET s, uint8_t* buf, size_t len) {
     return true;
 }
 
+int recv_interruptible(SOCKET s, uint8_t* buf, int capacity, const std::atomic<bool>* stop,
+                       std::chrono::steady_clock::time_point deadline) {
+    using namespace std::chrono;
+    while (!stop || !stop->load()) {
+        const auto remaining = deadline - steady_clock::now();
+        if (remaining <= steady_clock::duration::zero()) {
+            WSASetLastError(WSAETIMEDOUT);
+            return SOCKET_ERROR;
+        }
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(s, &readable);
+        timeval timeout{0, static_cast<long>(std::min<int64_t>(200000, duration_cast<microseconds>(remaining).count()))};
+        const int ready = select(0, &readable, nullptr, nullptr, &timeout);
+        if (ready == SOCKET_ERROR) return SOCKET_ERROR;
+        if (ready > 0) return recv(s, reinterpret_cast<char*>(buf), capacity, 0);
+    }
+    WSASetLastError(WSAEINTR);
+    return SOCKET_ERROR;
+}
+
 SOCKET connect_tcp(const std::string& host, uint16_t port, int timeout_ms, std::string* err) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
@@ -245,7 +302,8 @@ bool dial_receiver(Mode requested_mode,
                    std::string* err,
                    uint16_t usb_target_port,
                    const std::string& mux_host,
-                   uint16_t mux_port) {
+                   uint16_t mux_port,
+                   const std::atomic<bool>* stop) {
     std::string usb_err;
     if (requested_mode == Mode::Usb || requested_mode == Mode::Auto) {
         std::vector<usbmux::UsbDevice> devs;
@@ -258,7 +316,8 @@ bool dial_receiver(Mode requested_mode,
                     if (s == INVALID_SOCKET) continue;
                     configure_video_socket(s);
                     json::Value hello;
-                    if (read_initial_hello(s, expected_receiver_id, hello, &usb_err)) {
+                    if (read_initial_hello(s, expected_receiver_id, hello, &usb_err,
+                                           Clock::now() + std::chrono::milliseconds(2500), stop)) {
                         out_conn.sock = s;
                         out_conn.active_mode = Mode::Usb;
                         out_conn.endpoint_label = "USB 有线 (DeviceID " + std::to_string(d.device_id) + ")";
@@ -300,20 +359,8 @@ bool dial_receiver(Mode requested_mode,
     // If no explicit address or cached address fails, run mDNS _opensidecar._tcp discovery
     auto try_candidates = [&]() -> bool {
         for (const auto& [host, port] : candidates) {
-            SOCKET s = connect_tcp(host, port, 2200, &wifi_err);
-            if (s == INVALID_SOCKET) continue;
-            configure_video_socket(s);
-            json::Value hello;
-            if (read_initial_hello(s, expected_receiver_id, hello, &wifi_err)) {
-                out_conn.sock = s;
-                out_conn.active_mode = Mode::Wifi;
-                out_conn.wifi_endpoint = format_endpoint(host, port);
-                out_conn.endpoint_label = "Wi-Fi (" + out_conn.wifi_endpoint + ")";
-                out_conn.receiver_id = hello.get("id").as_string();
-                out_conn.hello = std::move(hello);
-                return true;
-            }
-            closesocket(s);
+            if (stop && stop->load()) return false;
+            if (open_wifi(host, port, expected_receiver_id, out_conn, &wifi_err, stop)) return true;
         }
         return false;
     };
@@ -322,7 +369,7 @@ bool dial_receiver(Mode requested_mode,
         return true;
     }
 
-    if (trim(configured_wifi_addr).empty()) {
+    if (trim(configured_wifi_addr).empty() && !(stop && stop->load())) {
         candidates.clear();
         auto found = mdns::discover(1800);
         if (found.empty()) {
@@ -353,6 +400,36 @@ bool dial_receiver(Mode requested_mode,
     return false;
 }
 
+bool redial_wifi(const std::string& endpoint, const std::string& receiver_id,
+                 ConnectedSession& out, std::string* err, const std::atomic<bool>& stop) {
+    using namespace std::chrono;
+    std::string host;
+    uint16_t port = 0;
+    if (receiver_id.empty() || !parse_endpoint(endpoint, host, port, err)) return false;
+    const auto deadline = Clock::now() + seconds(10);
+    // A recovering iPad may first accept TCP but reset the socket before hello.
+    // Leave time for further attempts and cap the total time with an invisible screen.
+    for (int attempt = 0; !stop.load() && Clock::now() < deadline; ++attempt) {
+        const auto until = std::min(deadline, Clock::now() + milliseconds(3000));
+        ConnectedSession candidate;
+        // Check the ID here (including missing IDs) so a device change ends
+        // recovery immediately instead of being retried as a socket failure.
+        if (open_wifi(host, port, "", candidate, err, &stop, until)) {
+            if (candidate.receiver_id != receiver_id) {
+                closesocket(candidate.sock);
+                if (err) *err = "未能确认原 iPad 身份，已结束快速重连。";
+                return false;
+            }
+            if (err) err->clear();
+            out = std::move(candidate);
+            return true;
+        }
+        const auto retry_at = std::min(deadline, Clock::now() + milliseconds(std::min(1000, 300 + 200 * attempt)));
+        while (!stop.load() && Clock::now() < retry_at) std::this_thread::sleep_for(milliseconds(50));
+    }
+    return false;
+}
+
 // --- StreamSender ---
 
 StreamSender::StreamSender(SOCKET sock, std::atomic<bool>& stop_flag)
@@ -378,6 +455,14 @@ bool StreamSender::send_control(std::vector<uint8_t> framed_control) {
     }
     cv_not_empty_.notify_one();
     return true;
+}
+
+bool StreamSender::wait_for_video_slot(std::chrono::milliseconds timeout) {
+    std::unique_lock<std::mutex> lk(mu_);
+    cv_video_slot_.wait_for(lk, timeout, [this]() {
+        return queued_video_frames_ == 0 || closed_.load() || failed_.load() || stop_flag_.load();
+    });
+    return queued_video_frames_ == 0 && !closed_.load() && !failed_.load() && !stop_flag_.load();
 }
 
 bool StreamSender::submit_video(std::vector<std::pair<std::vector<uint8_t>, bool>>&& encoded_aus,
@@ -503,8 +588,9 @@ void StreamSender::run_loop() {
 
         if (!item.is_video) {
             if (!send_all(sock_, item.control_bytes.data(), item.control_bytes.size())) {
+                const auto code = WSAGetLastError();
                 std::lock_guard<std::mutex> lk(mu_);
-                err_msg_ = "TCP 控制帧发送失败（连接已中断）。";
+                err_msg_ = "TCP 控制帧发送失败（Winsock " + std::to_string(code) + "）。";
                 failed_.store(true);
                 cv_video_slot_.notify_all();
                 break;
@@ -523,8 +609,9 @@ void StreamSender::run_loop() {
                 }
             }
             if (!send_ok) {
+                const auto code = WSAGetLastError();
                 std::lock_guard<std::mutex> lk(mu_);
-                err_msg_ = "TCP 视频流发送失败（连接已中断）。";
+                err_msg_ = "TCP 视频流发送失败（Winsock " + std::to_string(code) + "）。";
                 failed_.store(true);
                 cv_video_slot_.notify_all();
                 break;

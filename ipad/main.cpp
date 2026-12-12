@@ -387,7 +387,6 @@ int cmd_self_test(bool force_120) {
         cfg.video.bitrate_mbps = 8;
 
         pb::config::LayoutHistory lh(std::filesystem::path{});
-        bool reopen = false;
         std::string sess_err;
         std::string cap_backend, enc_name;
         bool rate_status_ok = false;
@@ -404,7 +403,6 @@ int cmd_self_test(bool force_120) {
                 rate_status_ok = st.requested_fps == 120 && st.target_fps == expected_fps &&
                                  st.force_120 == force_120 && st.display_max_fps == 60 && st.h264_max_fps == 60;
             },
-            reopen,
             &sess_err);
 
         stop_flag.store(true);

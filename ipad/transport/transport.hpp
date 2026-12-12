@@ -46,6 +46,9 @@ void configure_video_socket(SOCKET s);
 
 bool send_all(SOCKET s, const uint8_t* data, size_t len);
 bool recv_exact(SOCKET s, uint8_t* buf, size_t len);
+// Poll for readability without repeatedly timing out a blocking Winsock recv.
+int recv_interruptible(SOCKET s, uint8_t* buf, int capacity, const std::atomic<bool>* stop,
+                       std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 SOCKET connect_tcp(const std::string& host, uint16_t port, int timeout_ms = 2500, std::string* err = nullptr);
 
@@ -58,7 +61,13 @@ bool dial_receiver(Mode requested_mode,
                    std::string* err = nullptr,
                    uint16_t usb_target_port = 9000,
                    const std::string& mux_host = "127.0.0.1",
-                   uint16_t mux_port = 27015);
+                   uint16_t mux_port = 27015,
+                   const std::atomic<bool>* stop = nullptr);
+
+// Briefly keep the desktop attached while the known receiver becomes ready.
+// No discovery or fallback to another device inside this recovery window.
+bool redial_wifi(const std::string& endpoint, const std::string& receiver_id,
+                 ConnectedSession& out, std::string* err, const std::atomic<bool>& stop);
 
 struct SenderTimings {
     double actual_fps = 0.0;
@@ -78,6 +87,10 @@ public:
     ~StreamSender();
 
     bool send_control(std::vector<uint8_t> framed_control);
+
+    // Only the capture thread submits video. Once a slot is available, the
+    // writer can only free more space until that thread submits its next frame.
+    bool wait_for_video_slot(std::chrono::milliseconds timeout);
 
     // Blocks if 1 video frame is already queued waiting for TCP send, keeping latency minimal.
     // `encoded_aus`: list of (annexb_au, is_idr) for the captured frame.

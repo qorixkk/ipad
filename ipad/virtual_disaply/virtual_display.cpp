@@ -260,18 +260,18 @@ bool set_vdd_device_enabled(const std::string& instance_id, bool enable, std::st
         L"if ([DateTime]::UtcNow -gt $d) { throw 'timeout' } } while ($r.State -in @(2,4)); "
         L"if ($t.LastTaskResult -ne 0) { exit 1 }";
 
-    if (!run_powershell_hidden(ps_cmd, 20000)) {
-        if (err) *err = "启停虚拟显示设备失败（请点击“安装/修复虚拟副屏驱动”完成一次管理员授权）。";
-        return false;
-    }
-
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    // Task Scheduler can still report a running/stale LastTaskResult when the
+    // task instance disappears. Verify the same device before tearing down TCP.
+    const bool task_ok = run_powershell_hidden(ps_cmd, 20000);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(task_ok ? 10 : 2);
     while (std::chrono::steady_clock::now() < deadline) {
         auto cur = find_vdd_pnp_devices();
-        if (cur.size() == 1 && cur[0].disabled == !enable) return true;
+        if (cur.size() == 1 && _stricmp(cur[0].instance_id.c_str(), instance_id.c_str()) == 0 &&
+            cur[0].disabled == !enable) return true;
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
     }
-    if (err) *err = "Windows 未能及时切换虚拟显示器状态。";
+    if (err) *err = task_ok ? "Windows 未能及时切换虚拟显示器状态。"
+                            : "启停虚拟显示设备失败（请点击“安装/修复虚拟副屏驱动”完成一次管理员授权）。";
     return false;
 }
 

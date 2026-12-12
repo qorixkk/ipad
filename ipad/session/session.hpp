@@ -57,13 +57,13 @@ public:
     RuntimeStatus status() const;
 
     // Expose single connected socket session runner for loopback smoke self-test
-    static bool run_connected_session(transport::ConnectedSession& conn,
+    enum class SessionEnd { Stopped, ReopenForAspect, LostStream, Closed };
+    static SessionEnd run_connected_session(transport::ConnectedSession& conn,
                                       const config::AppSettings& settings,
                                       std::atomic<bool>& stop_flag,
                                       vdd::VirtualDisplaySession* vdd_session,
                                       config::LayoutHistory& layout_history,
                                       const std::function<void(const RuntimeStatus&)>& publish_fn,
-                                      bool& out_aspect_reset_reopen,
                                       std::string* err = nullptr);
 
 private:

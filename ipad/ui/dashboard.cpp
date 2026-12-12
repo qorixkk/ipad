@@ -129,7 +129,8 @@ void Dashboard::update(const session::RuntimeStatus& rs) {
     }
     details += L"\n\n最近 2 秒（电脑发送端）\n";
     for (size_t i = 0; i < values.size(); ++i) details += std::wstring(kMetrics[i]) + L"：" + values[i] + L"\n";
-    details += L"最大发帧间隔：" + decimal(t.frame_interval_max_ms, 2) + L" ms\n\n" + performance;
+    details += L"最大发帧间隔：" + decimal(t.frame_interval_max_ms, 2) + L" ms\n";
+    details += L"本次会话自动重连：" + std::to_wstring(rs.reconnect_count) + L" 次\n\n" + performance;
     if (!rs.wallpaper_status.empty()) details += L"\n壁纸：" + utf8_to_wide(rs.wallpaper_status);
 }
 

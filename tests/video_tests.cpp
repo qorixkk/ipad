@@ -112,10 +112,12 @@ void check_status() {
     pb::session::RuntimeStatus rs;
     rs.state = "streaming";
     rs.endpoint_label = "Wi-Fi (192.168.1.25:9000)";
+    rs.reconnect_count = 3;
     rs.requested_fps = rs.target_fps = 90;
     rs.timings = {25.7, 10.98, 27.25, 0.45, 0.07, 48.25};
     pb::ui::Dashboard dashboard;
     dashboard.update(rs);
+    check(dashboard.details.find(L"自动重连：3 次") != std::wstring::npos, "show reconnects while streaming");
     check(dashboard.warning && dashboard.slow_column == 2, "highlight encoding");
     check(dashboard.values[3] == L"0.07" && dashboard.values[4] == L"0.45", "queue vs send order");
     check(dashboard.headline.ends_with(L"192.168.1.25") && dashboard.details.find(L":9000") != std::wstring::npos,
