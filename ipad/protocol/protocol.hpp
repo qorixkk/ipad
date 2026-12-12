@@ -18,8 +18,14 @@ constexpr int SENDER_MIN_PV = 1;
 struct DecodeLimits {
     std::optional<int> max_w;
     std::optional<int> max_h;
-    std::optional<double> max_fps;
+    std::optional<int> max_fps;
     std::optional<double> max_pps;
+};
+
+struct VideoPlan {
+    DecodeLimits limits;
+    std::optional<int> display_max_fps;
+    int fps = 0;
 };
 
 // Length-prefixed 4-byte big-endian frame.
@@ -57,9 +63,10 @@ json::Value decode_control(const uint8_t* data, size_t len);
 json::Value decode_control(const std::vector<uint8_t>& payload);
 
 std::optional<std::pair<int, int>> panel_pixels(const json::Value& hello);
-DecodeLimits decode_limits(const json::Value& hello);
-// Limit the requested rate only when the receiver explicitly advertises a cap.
-int receiver_fps_limit(const json::Value& hello, int requested_fps);
+DecodeLimits decode_limits(const json::Value& hello, int target_fps = 1);
+// Force mode overrides only frame-rate limits. Keep the selected H.264
+// profile's resolution and pixel-throughput limits for mirror_size().
+VideoPlan negotiate_video(const json::Value& hello, int requested_fps, bool force_120 = false);
 
 bool validate_hello(const json::Value& hello, const std::string& expected_id, std::string* err = nullptr);
 

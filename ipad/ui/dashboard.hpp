@@ -16,7 +16,7 @@ struct Dashboard {
     bool warning = false;
     int slow_column = -1;
 
-    void update(const session::RuntimeStatus& rs, int requested_fps);
+    void update(const session::RuntimeStatus& rs);
 };
 
 // All positions are in 96-DPI client coordinates. Keep the original bounds

@@ -27,6 +27,7 @@ using pb::win::wide_to_utf8;
 using pb::win::utf8_to_wide;
 
 constexpr wchar_t kWindowClass[] = L"PadBridgeCppMainWindow";
+constexpr wchar_t kHighFpsUi[]   = L"PadBridgeCpp.Force120";
 constexpr wchar_t kMutexName[]   = L"Local\\PadBridgeCpp_GuiSingleton";
 
 constexpr UINT WM_APP_TRAY       = WM_APP + 10;
@@ -141,6 +142,7 @@ struct AppUiState {
     HWND lbl_wallpaper = nullptr;
     HWND cmb_res = nullptr;
     HWND cmb_fps = nullptr;
+    LRESULT force_120_index = CB_ERR;
     HWND cmb_bitrate = nullptr;
 
     HWND status = nullptr;
@@ -194,8 +196,13 @@ void update_controls_enabled(AppUiState* st) {
     }
 }
 
-void render_runtime_status(AppUiState* st, const session::RuntimeStatus& rs) {
-    st->dashboard.update(rs, st->settings.video.fps);
+bool force_120_selected(const AppUiState* st) {
+    return st->force_120_index >= 0 && SendMessageW(st->cmb_fps, CB_GETCURSEL, 0, 0) == st->force_120_index;
+}
+
+void render_runtime_status(AppUiState* st, session::RuntimeStatus rs) {
+    if (rs.state == "off") rs.force_120 = force_120_selected(st);
+    st->dashboard.update(rs);
     SetWindowTextW(st->status, st->dashboard.details.c_str());
     InvalidateRect(st->status, nullptr, FALSE);
     std::wstring wallpaper = utf8_to_wide(rs.wallpaper_status);
@@ -247,6 +254,7 @@ bool read_ui_into_settings(AppUiState* st, std::string* err) {
         return static_cast<int>(SendMessageW(combo, CB_GETITEMDATA, i, 0));
     };
     st->settings.video.fps = selected_value(st->cmb_fps);
+    st->settings.video.force_120 = force_120_selected(st);
     st->settings.video.bitrate_mbps = selected_value(st->cmb_bitrate);
 
     if (!st->settings.video.validate(err)) {
@@ -472,7 +480,7 @@ void create_controls(AppUiState* st) {
     label(L"画面设置", 36, 403, 110, Layout::Heading);
     label(L"自动码率：USB 24 Mbps    /    Wi-Fi 10 Mbps", 253, 403, 367, Layout::Small, SS_RIGHT);
     label(L"分辨率", 36, 437, 70);
-    st->cmb_res = mk(L"COMBOBOX", L"", CBS_DROPDOWN | WS_TABSTOP | WS_VSCROLL, 116, 437, 159, 240, IDC_CMB_RES);
+    st->cmb_res = mk(L"COMBOBOX", L"", CBS_DROPDOWN | WS_TABSTOP | WS_VSCROLL, 116, 437, 144, 240, IDC_CMB_RES);
     const wchar_t* res_items[] = {
         L"iPad 原生",
         L"2732x2048",
@@ -494,8 +502,8 @@ void create_controls(AppUiState* st) {
         SetWindowTextW(st->cmb_res, utf8_to_wide(st->settings.video.resolution).c_str());
     }
 
-    label(L"帧率", 293, 437, 40);
-    st->cmb_fps = mk(L"COMBOBOX", L"", drop, 334, 437, 103, 180, IDC_CMB_FPS);
+    label(L"帧率", 278, 437, 40);
+    st->cmb_fps = mk(L"COMBOBOX", L"", drop, 319, 437, 118, 200, IDC_CMB_FPS);
     label(L"码率", 456, 437, 40);
     st->cmb_bitrate = mk(L"COMBOBOX", L"", drop, 497, 437, 123, 220, IDC_CMB_BITRATE);
     // Preserve exact CLI settings (e.g. 75 FPS or 12 Mbps) across GUI reconnects.
@@ -509,6 +517,11 @@ void create_controls(AppUiState* st) {
         }
     };
     choices(st->cmb_fps, {120, 90, 60, 30}, st->settings.video.fps, L" FPS");
+    st->force_120_index = SendMessageW(st->cmb_fps, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"强制 120 FPS"));
+    if (st->force_120_index >= 0) {
+        SendMessageW(st->cmb_fps, CB_SETITEMDATA, st->force_120_index, 120);
+        if (st->settings.video.force_120) SendMessageW(st->cmb_fps, CB_SETCURSEL, st->force_120_index, 0);
+    }
     choices(st->cmb_bitrate, {0, 35, 24, 16, 10, 6}, st->settings.video.bitrate_mbps, L" Mbps");
 
     st->btn_connect = mk(L"BUTTON", L"连接 iPad", BS_OWNERDRAW | WS_TABSTOP, 462, 494, 176, 36, IDC_BTN_CONNECT);
@@ -545,6 +558,7 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
             create_controls(st);
+            SetPropW(hwnd, kHighFpsUi, st->cmb_fps);
             refresh_vdd_banner(st);
             st->layout.resize(hwnd, GetDpiForWindow(hwnd));
             add_tray_icon(st);
@@ -595,7 +609,7 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 MessageBoxW(hwnd, text.c_str(), L"PadBridge · 连接详情", MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
-            if ((id == IDC_CMB_MODE || id == IDC_CMB_TRANSPORT) && HIWORD(wp) == CBN_SELCHANGE) {
+            if ((id == IDC_CMB_MODE || id == IDC_CMB_TRANSPORT || id == IDC_CMB_FPS) && HIWORD(wp) == CBN_SELCHANGE) {
                 render_runtime_status(st, st->controller.status());
                 return 0;
             }
@@ -715,6 +729,7 @@ LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_DESTROY: {
+            RemovePropW(hwnd, kHighFpsUi);
             if (st) {
                 st->controller.stop();
                 remove_tray_icon(st);
@@ -739,12 +754,11 @@ int run_gui(HINSTANCE hInstance) {
         if (single_mutex) CloseHandle(single_mutex); // allow the old instance to exit before Retry
 
         HWND existing = FindWindowW(kWindowClass, nullptr);
-        bool old_gui = existing && GetDlgItem(existing, IDC_BTN_CONNECT) &&
-                       !GetDlgItem(existing, IDC_STATUS);
+        bool old_gui = existing && GetDlgItem(existing, IDC_BTN_CONNECT) && !GetPropW(existing, kHighFpsUi);
         if (!old_gui && existing && PostMessageW(existing, WM_APP_SHOW_SELF, 0, 0)) return 0;
 
         const wchar_t* text = old_gui
-            ? L"旧版 PadBridge 仍在运行，新版优化尚未生效。\n\n请右键任务栏托盘里的 PadBridge，选择「退出 PadBridge」，再点「重试」启动新版。点击 × 只会隐藏窗口。\n\n如需保持当前连接，请点「取消」。"
+            ? L"旧版 PadBridge 仍在运行，无法使用「强制 120 FPS」。\n\n请右键任务栏托盘里的 PadBridge，选择「退出 PadBridge」，再点「重试」启动新版。点击 × 只会隐藏窗口。\n\n如需保持当前连接，请点「取消」。"
             : L"无法启动独立的 PadBridge 窗口。请确认其他实例已从托盘退出后重试。";
         if (MessageBoxW(nullptr, text, L"PadBridge · 启动提示",
                         MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return 0;

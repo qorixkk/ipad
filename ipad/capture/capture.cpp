@@ -7,8 +7,12 @@
 #include <dxgi1_5.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <mutex>
+#include <thread>
 
 namespace pb::capture {
 
@@ -328,11 +332,21 @@ class DxgiCapturer final : public DesktopCapturer {
 public:
     using DesktopCapturer::DesktopCapturer;
 
-    bool init(std::string* err) {
+    ~DxgiCapturer() override {
+        if (!worker_.joinable()) return;
+        {
+            std::lock_guard lock(mu_);
+            stop_ = true;
+        }
+        cv_.notify_one();
+        worker_.join();
+    }
+
+    bool init(std::string* err, bool prefetch) {
         if (!recreate_duplication(err)) return false;
         // Seed once even for a static desktop; never duplicate the full BGRA
         // buffer just to keep an unmodified copy for cursor updates.
-        if (!grab_internal(120)) {
+        if (!grab_internal(120, cached_desktop_)) {
             GdiCapturer seed(mon_, 1.0);
             const auto* frame = seed.init(nullptr) ? seed.grab_desktop(nullptr) : nullptr;
             if (!frame) {
@@ -341,14 +355,38 @@ public:
             }
             cached_desktop_.assign(frame, frame + static_cast<size_t>(mon_.w) * mon_.h * 4);
         }
+        if (prefetch) {
+            next_desktop_.resize(cached_desktop_.size());
+            worker_ = std::thread([this] { prefetch_loop(); });
+        }
         return true;
     }
 
     std::string backend_name() const override { return "DXGI"; }
+    ReadbackTiming readback_timing() const override { return current_timing_; }
 
     uint8_t* grab_desktop(std::string* err) override {
+        if (worker_.joinable()) {
+            current_timing_ = {};
+            std::unique_lock lock(mu_);
+            if (unavailable_) {
+                if (err) *err = "DXGI 桌面复制暂时不可用。";
+                return nullptr;
+            }
+            if (ready_) {
+                cached_desktop_.swap(next_desktop_);
+                current_timing_ = next_timing_;
+                ready_ = false;
+                lock.unlock();
+                cv_.notify_one();
+            } else {
+                lock.unlock();
+                cursor_.restore(cached_desktop_.data(), mon_.w);
+            }
+            return cached_desktop_.data();
+        }
         if (!dupl_ && !recreate_duplication(err)) return nullptr;
-        if (!grab_internal(0)) {
+        if (!grab_internal(0, cached_desktop_)) {
             if (!dupl_ || cached_desktop_.empty()) {
                 if (err) *err = "DXGI 尚未捕获有效桌面帧。";
                 return nullptr;
@@ -359,6 +397,28 @@ public:
     }
 
 private:
+    // Only this worker touches DXGI once started. The session keeps the front
+    // buffer through cursor composition and encoding. Never queue a second copy.
+    void prefetch_loop() {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        std::unique_lock lock(mu_);
+        while (!stop_) {
+            lock.unlock();
+            const bool copied = (dupl_ || recreate_duplication(nullptr)) &&
+                                grab_internal(8, next_desktop_, &next_timing_);
+            lock.lock();
+            unavailable_ = !dupl_;
+            if (copied) {
+                ready_ = true;
+                cv_.wait(lock, [this] { return stop_ || !ready_; });
+            } else if (unavailable_) {
+                cv_.wait_for(lock, std::chrono::milliseconds(15), [this] { return stop_; });
+            }
+        }
+        lock.unlock();
+        if (SUCCEEDED(com)) CoUninitialize();
+    }
+
     bool recreate_duplication(std::string* err) {
         staging_.reset();
         dupl_.reset();
@@ -479,7 +539,7 @@ private:
         return true;
     }
 
-    bool grab_internal(UINT timeout_ms) {
+    bool grab_internal(UINT timeout_ms, std::vector<uint8_t>& desktop, ReadbackTiming* timing = nullptr) {
         if (!dupl_) return false;
         DXGI_OUTDUPL_FRAME_INFO fi{};
         ComPtr<IDXGIResource> res;
@@ -494,15 +554,21 @@ private:
             return false;
         }
         if (FAILED(hr) || !res) {
+            // Do not spin on a failed duplication in the background.
+            if (SUCCEEDED(hr)) dupl_->ReleaseFrame();
+            dupl_.reset();
             return false;
         }
 
         // Pointer-only notifications have no new desktop bitmap. The cursor
         // compositor still runs, but the GPU need not read back another frame.
-        if (fi.LastPresentTime.QuadPart == 0 && !cached_desktop_.empty()) {
+        if (fi.LastPresentTime.QuadPart == 0 && !desktop.empty()) {
             dupl_->ReleaseFrame();
             return false;
         }
+        using namespace std::chrono;
+        const auto start = steady_clock::now();
+        if (timing) timing->captured_epoch_ms = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
         bool copied = false;
         ComPtr<ID3D11Texture2D> tex;
         if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(tex.put())))) {
@@ -515,13 +581,13 @@ private:
                 D3D11_MAPPED_SUBRESOURCE mapped{};
                 if (SUCCEEDED(ctx_->Map(staging_.ptr, 0, D3D11_MAP_READ, 0, &mapped))) {
                     const size_t row_bytes = static_cast<size_t>(mon_.w) * 4;
-                    cached_desktop_.resize(row_bytes * mon_.h);
+                    desktop.resize(row_bytes * mon_.h);
                     const auto* src_ptr = static_cast<const uint8_t*>(mapped.pData);
                     if (mapped.RowPitch == row_bytes) {
-                        std::memcpy(cached_desktop_.data(), src_ptr, row_bytes * mon_.h);
+                        std::memcpy(desktop.data(), src_ptr, row_bytes * mon_.h);
                     } else {
                         for (int y = 0; y < mon_.h; ++y) {
-                            std::memcpy(cached_desktop_.data() + y * row_bytes,
+                            std::memcpy(desktop.data() + y * row_bytes,
                                         src_ptr + y * mapped.RowPitch,
                                         row_bytes);
                         }
@@ -532,6 +598,8 @@ private:
             }
         }
         dupl_->ReleaseFrame();
+        if (!copied && timing) dupl_.reset();
+        if (timing) timing->copy_ms = duration<double, std::milli>(steady_clock::now() - start).count();
         return copied;
     }
 
@@ -540,6 +608,14 @@ private:
     ComPtr<IDXGIOutputDuplication> dupl_;
     ComPtr<ID3D11Texture2D> staging_;
     std::vector<uint8_t> cached_desktop_;
+    std::vector<uint8_t> next_desktop_;
+    ReadbackTiming current_timing_, next_timing_;
+    std::mutex mu_;
+    std::condition_variable cv_;
+    bool ready_ = false;
+    bool unavailable_ = false;
+    bool stop_ = false;
+    std::thread worker_;
 };
 
 BOOL CALLBACK enum_mon_proc(HMONITOR hmon, HDC, LPRECT, LPARAM lparam) {
@@ -675,11 +751,11 @@ void set_selftest_synthetic_fallback(bool enabled) {
     g_selftest_synthetic_fallback = enabled;
 }
 
-std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err, double cursor_scale) {
+std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err, double cursor_scale, bool prefetch) {
     std::string dxgi_err;
     {
         auto dxgi = std::make_unique<DxgiCapturer>(mon, cursor_scale);
-        if (dxgi->init(&dxgi_err)) {
+        if (dxgi->init(&dxgi_err, prefetch)) {
             return dxgi;
         }
     }

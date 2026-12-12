@@ -55,42 +55,96 @@ void check_frame(pb::encoder::Nv12Converter& converter, int sw, int sh, int w, i
 }
 
 void check_negotiation() {
-    using pb::protocol::receiver_fps_limit;
+    using pb::protocol::negotiate_video;
     using pb::json::Value;
     Value hello = Value::object();
-    check(receiver_fps_limit(hello, 90) == 90, "legacy receiver must keep requested FPS");
+    auto plan = negotiate_video(hello, 90);
+    check(plan.fps == 90 && !plan.display_max_fps && !plan.limits.max_fps,
+          "legacy receiver must keep requested FPS with unknown caps");
     hello["displayMaxFrameRate"] = 120;
-    check(receiver_fps_limit(hello, 60) == 60, "do not exceed the user's limit");
+    check(negotiate_video(hello, 60).fps == 60, "do not exceed the user's limit");
     hello["videoCaps"] = Value::array({Value::object({{"codec", "h264"}, {"maxFrameRate", 60},
                                                    {"maxPixelsPerSecond", 2360 * 1640 * 60}})});
-    const int fps = receiver_fps_limit(hello, 90);
-    check(fps == 60, "respect H.264 decode limit");
-    auto size = pb::protocol::mirror_size(2360, 1640, pb::protocol::decode_limits(hello), std::nullopt, fps);
+    plan = negotiate_video(hello, 90);
+    check(plan.fps == 60 && plan.display_max_fps == 120 && plan.limits.max_fps == 60, "respect H.264 decode limit");
+    auto size = pb::protocol::mirror_size(2360, 1640, plan.limits, std::nullopt, plan.fps);
     check(size == std::pair{2360, 1640}, "use negotiated FPS for pixel limit");
     hello["displayMaxFrameRate"] = 30.0;
-    check(receiver_fps_limit(hello, 90) == 30, "screen limit is tighter");
+    check(negotiate_video(hello, 90).fps == 30, "screen limit is tighter");
     hello["displayMaxFrameRate"] = 0;
-    check(receiver_fps_limit(hello, 90) == 60, "ignore invalid screen limit");
+    check(negotiate_video(hello, 90).fps == 60, "ignore invalid screen limit");
+
+    hello["displayMaxFrameRate"] = 60;
+    check(negotiate_video(hello, 120).fps == 60, "normal 120 FPS respects caps");
+    check(negotiate_video(hello, 90, true).fps == 60, "override only applies to 120 FPS");
+    plan = negotiate_video(hello, 120, true);
+    check(plan.fps == 120 && plan.display_max_fps == 60 && plan.limits.max_fps == 60,
+          "force 120 bypasses both rate caps, but retains them for diagnostics");
+    size = pb::protocol::mirror_size(2360, 1640, plan.limits, std::nullopt, plan.fps);
+    check(size.first < 2360 && size.first * size.second * plan.fps <= 2360 * 1640 * 60,
+          "force 120 must still honor the receiver pixel budget");
+
+    hello["videoCaps"] = Value::array({
+        Value::object({{"codec", "h264"}, {"maxWidth", 3840}, {"maxHeight", 2160}, {"maxFrameRate", 60}}),
+        Value::object({{"codec", "h264"}, {"maxWidth", 1920}, {"maxHeight", 1080}, {"maxFrameRate", 120}})});
+    plan = negotiate_video(hello, 120);
+    check(plan.fps == 60 && plan.limits.max_w == 3840, "prefer larger profile at equal effective rate");
+    hello["displayMaxFrameRate"] = 120;
+    plan = negotiate_video(hello, 120);
+    check(plan.fps == 120 && plan.limits.max_w == 1920 && plan.limits.max_h == 1080,
+          "keep a supported 120 FPS profile and its own size limits together");
+}
+
+void check_forced_setting() {
+    using pb::config::VideoOptions;
+    using pb::json::Value;
+    auto opts = VideoOptions::from_json(Value::object({{"fps", 120}}));
+    check(!opts.force_120, "old 120 FPS settings must never enable the override");
+    opts.force_120 = true;
+    check(opts.validate() && VideoOptions::from_json(opts.to_json()).force_120, "save forced mode");
+    opts.fps = 60;
+    check(!opts.validate() && !VideoOptions::from_json(opts.to_json()).force_120, "ignore stale override");
+    opts.fps = 121;
+    check(!VideoOptions::from_json(opts.to_json()).force_120, "clamping invalid settings must not enable forced mode");
 }
 
 void check_status() {
     pb::session::RuntimeStatus rs;
     rs.state = "streaming";
     rs.endpoint_label = "Wi-Fi (192.168.1.25:9000)";
-    rs.target_fps = 90;
+    rs.requested_fps = rs.target_fps = 90;
     rs.timings = {25.7, 10.98, 27.25, 0.45, 0.07, 48.25};
     pb::ui::Dashboard dashboard;
-    dashboard.update(rs, 90);
+    dashboard.update(rs);
     check(dashboard.warning && dashboard.slow_column == 2, "highlight encoding");
     check(dashboard.values[3] == L"0.07" && dashboard.values[4] == L"0.45", "queue vs send order");
     check(dashboard.headline.ends_with(L"192.168.1.25") && dashboard.details.find(L":9000") != std::wstring::npos,
           "preserve full endpoint in details");
     rs.timings.actual_fps = 89.7;
-    dashboard.update(rs, 90);
+    dashboard.update(rs);
     check(!dashboard.warning && dashboard.slow_column == -1, "clear bottleneck");
+    rs.requested_fps = 120;
+    rs.target_fps = 60;
+    rs.display_max_fps = 120;
+    rs.h264_max_fps = 60;
+    dashboard.update(rs);
+    check(dashboard.hint.find(L"120 Hz") != std::wstring::npos && dashboard.hint.find(L"H.264 60 FPS") != std::wstring::npos,
+          "distinguish panel and decoder ceilings");
+    rs.force_120 = true;
+    rs.target_fps = 120;
+    rs.display_max_fps = rs.capture_refresh_hz = 60;
+    rs.timings.actual_fps = 54.8;
+    dashboard.update(rs);
+    check(dashboard.warning && dashboard.hint.find(L"强制 120 FPS") != std::wstring::npos &&
+          dashboard.hint.find(L"60 Hz") != std::wstring::npos && dashboard.values[0] == L"54.8" &&
+          dashboard.details.find(L"画面可能重复") != std::wstring::npos, "forced target must not mask real FPS or caps");
+    rs.state = "off";
+    dashboard.update(rs);
+    check(dashboard.warning && dashboard.hint.find(L"丢帧") != std::wstring::npos, "warn before forced connection");
+    rs.force_120 = false;
     rs.state = "reconnecting";
     rs.message = std::string(500, 'Z');
-    dashboard.update(rs, 90);
+    dashboard.update(rs);
     check(!dashboard.live && dashboard.details.find(std::wstring(500, L'Z')) != std::wstring::npos,
           "long error should remain accessible");
 }
@@ -104,8 +158,12 @@ int main() {
         check_frame(converter, 13, 7, width, 12);
     }
     check_frame(converter, 2360, 1640, 2360, 1640);
+    check_frame(converter, 1938, 1124, 1938, 1082); // parallel, partial row batch and SIMD tail
+    check_frame(converter, 1920, 1080, 1920, 1080);
+    check_frame(converter, 2360, 1640, 2360, 1640);
     check_frame(converter, 3840, 2160, 1920, 1080);
     check_frame(converter, 1640, 2360, 1640, 2358);
     check_negotiation();
+    check_forced_setting();
     check_status();
 }

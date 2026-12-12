@@ -76,8 +76,13 @@ void StreamController::publish(RuntimeStatus st) {
         {"capture_backend", st.capture_backend},
         {"wallpaper_status", st.wallpaper_status},
         {"capture_size", json::Value::array({st.capture_w, st.capture_h})},
+        {"capture_refresh_hz", st.capture_refresh_hz},
         {"stream_size", json::Value::array({st.stream_w, st.stream_h})},
+        {"requested_fps", st.requested_fps},
         {"target_fps", st.target_fps},
+        {"force_120", st.force_120},
+        {"display_max_fps", st.display_max_fps ? json::Value(*st.display_max_fps) : json::Value(nullptr)},
+        {"h264_max_fps", st.h264_max_fps ? json::Value(*st.h264_max_fps) : json::Value(nullptr)},
         {"bitrate_kbps", st.bitrate_kbps},
         {"encoder", st.encoder_name},
         {"actual_fps", st.timings.actual_fps},
@@ -189,7 +194,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
     capture::MonitorInfo current_mon{};
     std::pair<int, int> current_stream_size{0, 0};
     double current_cursor_scale = 1.0;
-    int current_fps = 0;
+    protocol::VideoPlan video;
     bool pipeline_ready = false;
 
     bool remember_layout = false;
@@ -228,9 +233,14 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         st.capture_backend = capturer ? capturer->backend_name() : "";
         st.capture_w = current_mon.w;
         st.capture_h = current_mon.h;
+        st.capture_refresh_hz = current_mon.refresh_hz;
         st.stream_w = current_stream_size.first;
         st.stream_h = current_stream_size.second;
-        st.target_fps = current_fps;
+        st.requested_fps = settings.video.fps;
+        st.target_fps = video.fps;
+        st.force_120 = settings.video.force_120;
+        st.display_max_fps = video.display_max_fps;
+        st.h264_max_fps = video.limits.max_fps;
         st.bitrate_kbps = settings.video.effective_bitrate_kbps(conn.active_mode);
         st.encoder_name = h264 ? h264->name() : "";
         st.timings = sender.stats();
@@ -301,14 +311,14 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                 break;
             }
 
-            const int new_fps = protocol::receiver_fps_limit(hello, settings.video.fps);
+            const auto plan = protocol::negotiate_video(hello, settings.video.fps, settings.video.force_120);
             if (vdd_session) {
                 auto wanted = settings.video.custom_size().value_or(*panel);
                 // Match iPad portrait/landscape orientation if using custom landscape bound
                 if (settings.video.custom_size().has_value() && panel->first < panel->second && wanted.first > wanted.second) {
                     std::swap(wanted.first, wanted.second);
                 }
-                if (!vdd_session->attach(wanted, new_fps, target_mon, err)) {
+                if (!vdd_session->attach(wanted, plan.fps, target_mon, err)) {
                     break;
                 }
             } else {
@@ -317,10 +327,9 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                 }
             }
 
-            auto limits = protocol::decode_limits(hello);
-            auto new_stream_size = protocol::mirror_size(target_mon.w, target_mon.h, limits,
+            auto new_stream_size = protocol::mirror_size(target_mon.w, target_mon.h, plan.limits,
                                                          vdd_session ? std::nullopt : settings.video.custom_size(),
-                                                         new_fps);
+                                                         plan.fps);
 
             // The receiver fits the video into its panel. Convert iPad points to
             // capture pixels so the cursor stays legible after encoding and display.
@@ -337,7 +346,11 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                            target_mon.y != current_mon.y ||
                            new_stream_size != current_stream_size ||
                            cursor_scale != current_cursor_scale ||
-                           new_fps != current_fps;
+                           plan.fps != video.fps;
+
+            // The receiver can update its caps while the forced rate stays unchanged.
+            video = plan;
+            current_mon = target_mon;
 
             if (changed) {
                 if (injector) injector->release_all();
@@ -346,10 +359,10 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
 
                 int bitrate_kbps = settings.video.effective_bitrate_kbps(conn.active_mode);
                 h264 = encoder::create_h264_encoder(new_stream_size.first, new_stream_size.second,
-                                                    new_fps, bitrate_kbps, err);
+                                                    video.fps, bitrate_kbps, err);
                 if (!h264) break;
 
-                capturer = capture::create_capturer(target_mon, err, cursor_scale);
+                capturer = capture::create_capturer(target_mon, err, cursor_scale, video.fps >= 60);
                 if (!capturer) break;
 
                 if (!injector) {
@@ -358,15 +371,13 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                     injector->set_monitor(target_mon);
                 }
 
-                current_mon = target_mon;
                 current_stream_size = new_stream_size;
                 current_cursor_scale = cursor_scale;
-                current_fps = new_fps;
                 pipeline_ready = true;
 
                 sender.send_control(protocol::stream_config(current_stream_size.first,
                                                             current_stream_size.second,
-                                                            current_fps));
+                                                            video.fps));
                 sender.send_control(protocol::cursor_hide());
                 sender.reset_stats();
 
@@ -434,13 +445,15 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
             continue;
         }
         consecutive_grab_failures = 0;
+        const auto readback = capturer->readback_timing();
+        if (readback.captured_epoch_ms) cap_epoch = readback.captured_epoch_ms;
         auto t_enc0 = std::chrono::steady_clock::now();
         if (!h264->encode_bgra(raw_bgra, current_mon.w, current_mon.h, encoded_pkts, err)) {
             break;
         }
         auto t_enc1 = std::chrono::steady_clock::now();
 
-        double cap_ms = std::chrono::duration<double, std::milli>(t_enc0 - t_cap0).count();
+        double cap_ms = readback.copy_ms + std::chrono::duration<double, std::milli>(t_enc0 - t_cap0).count();
         double enc_ms = std::chrono::duration<double, std::milli>(t_enc1 - t_enc0).count();
 
         if (!encoded_pkts.empty()) {
@@ -451,7 +464,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
         }
 
         auto frame_step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(1.0 / std::max(1, current_fps)));
+            std::chrono::duration<double>(1.0 / std::max(1, video.fps)));
         auto after_submit = std::chrono::steady_clock::now();
         next_frame_tp = std::max(next_frame_tp + frame_step, after_submit);
     }

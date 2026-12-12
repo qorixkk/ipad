@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace pb::protocol {
 
@@ -31,6 +32,12 @@ std::optional<double> pos_num(const json::Value& v) {
     double d = v.as_double();
     if (!std::isfinite(d) || d <= 0.0) return std::nullopt;
     return d;
+}
+
+std::optional<int> frame_rate(const json::Value& v) {
+    const auto n = pos_num(v);
+    if (!n || *n < 1 || *n > std::numeric_limits<int>::max()) return std::nullopt;
+    return static_cast<int>(*n);
 }
 
 std::optional<int> tighter_int(std::optional<int> a, std::optional<double> b) {
@@ -189,7 +196,7 @@ std::optional<std::pair<int, int>> panel_pixels(const json::Value& hello) {
     return std::nullopt;
 }
 
-DecodeLimits decode_limits(const json::Value& hello) {
+DecodeLimits decode_limits(const json::Value& hello, int target_fps) {
     DecodeLimits lim;
     if (auto w = pos_num(hello.get("maxEncodeWide"))) lim.max_w = static_cast<int>(*w);
     if (auto h = pos_num(hello.get("maxEncodeHigh"))) lim.max_h = static_cast<int>(*h);
@@ -197,33 +204,39 @@ DecodeLimits decode_limits(const json::Value& hello) {
     const auto& caps = hello.get("videoCaps");
     if (caps.is_array()) {
         const json::Value* best = nullptr;
-        double best_area = -1.0;
+        std::pair<int, double> best_score{};
         for (const auto& entry : caps.as_array()) {
             if (!entry.is_object() || entry.get("codec").as_string() != "h264") continue;
             double ew = pos_num(entry.get("maxWidth")).value_or(1e9);
             double eh = pos_num(entry.get("maxHeight")).value_or(1e9);
-            double area = ew * eh;
-            if (!best || area > best_area) {
+            // A smaller 120 FPS profile can coexist with a larger 60 FPS
+            // profile. Keep all limits from a single advertised profile.
+            const auto rate = frame_rate(entry.get("maxFrameRate")).value_or(target_fps);
+            const auto score = std::pair{std::min(target_fps, rate), ew * eh};
+            if (!best || score > best_score) {
                 best = &entry;
-                best_area = area;
+                best_score = score;
             }
         }
         if (best) {
             lim.max_w = tighter_int(lim.max_w, pos_num(best->get("maxWidth")));
             lim.max_h = tighter_int(lim.max_h, pos_num(best->get("maxHeight")));
-            lim.max_fps = pos_num(best->get("maxFrameRate"));
+            lim.max_fps = frame_rate(best->get("maxFrameRate"));
             lim.max_pps = pos_num(best->get("maxPixelsPerSecond"));
         }
     }
     return lim;
 }
 
-int receiver_fps_limit(const json::Value& hello, int requested_fps) {
-    double fps = std::max(1, requested_fps);
-    for (auto cap : {pos_num(hello.get("displayMaxFrameRate")), decode_limits(hello).max_fps}) {
-        if (cap && *cap >= 1) fps = std::min(fps, *cap);
-    }
-    return static_cast<int>(fps);
+VideoPlan negotiate_video(const json::Value& hello, int requested_fps, bool force_120) {
+    VideoPlan plan;
+    plan.display_max_fps = frame_rate(hello.get("displayMaxFrameRate"));
+    const bool forced = force_120 && requested_fps == 120;
+    plan.fps = std::max(1, requested_fps);
+    if (!forced && plan.display_max_fps) plan.fps = std::min(plan.fps, *plan.display_max_fps);
+    plan.limits = decode_limits(hello, plan.fps);
+    if (!forced && plan.limits.max_fps) plan.fps = std::min(plan.fps, *plan.limits.max_fps);
+    return plan;
 }
 
 bool validate_hello(const json::Value& hello, const std::string& expected_id, std::string* err) {
