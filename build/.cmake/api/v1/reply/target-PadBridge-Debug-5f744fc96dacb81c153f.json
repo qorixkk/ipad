@@ -38,19 +38,19 @@
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 38,
+				"line" : 41,
 				"parent" : 0
 			},
 			{
 				"command" : 2,
 				"file" : 0,
-				"line" : 43,
+				"line" : 46,
 				"parent" : 0
 			},
 			{
 				"command" : 3,
 				"file" : 0,
-				"line" : 37,
+				"line" : 40,
 				"parent" : 0
 			},
 			{
@@ -62,7 +62,91 @@
 			{
 				"command" : 5,
 				"file" : 0,
-				"line" : 34,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 36,
 				"parent" : 0
 			}
 		]
@@ -128,7 +212,63 @@
 			[
 				{
 					"backtrace" : 6,
-					"path" : "C:/Users/PC/Desktop/ipad/src"
+					"path" : "C:/Users/PC/Desktop/ipad/ipad"
+				},
+				{
+					"backtrace" : 7,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/json"
+				},
+				{
+					"backtrace" : 8,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/plist"
+				},
+				{
+					"backtrace" : 9,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/protocol"
+				},
+				{
+					"backtrace" : 10,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/annexb"
+				},
+				{
+					"backtrace" : 11,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/usbmux"
+				},
+				{
+					"backtrace" : 12,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/mdns"
+				},
+				{
+					"backtrace" : 13,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/transport"
+				},
+				{
+					"backtrace" : 14,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/capture"
+				},
+				{
+					"backtrace" : 15,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/encoder"
+				},
+				{
+					"backtrace" : 16,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/virtual_disaply"
+				},
+				{
+					"backtrace" : 17,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/input"
+				},
+				{
+					"backtrace" : 18,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/config"
+				},
+				{
+					"backtrace" : 19,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/session"
+				},
+				{
+					"backtrace" : 20,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/ui"
 				}
 			],
 			"language" : "CXX",
@@ -187,7 +327,63 @@
 			[
 				{
 					"backtrace" : 6,
-					"path" : "C:/Users/PC/Desktop/ipad/src"
+					"path" : "C:/Users/PC/Desktop/ipad/ipad"
+				},
+				{
+					"backtrace" : 7,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/json"
+				},
+				{
+					"backtrace" : 8,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/plist"
+				},
+				{
+					"backtrace" : 9,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/protocol"
+				},
+				{
+					"backtrace" : 10,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/annexb"
+				},
+				{
+					"backtrace" : 11,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/usbmux"
+				},
+				{
+					"backtrace" : 12,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/mdns"
+				},
+				{
+					"backtrace" : 13,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/transport"
+				},
+				{
+					"backtrace" : 14,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/capture"
+				},
+				{
+					"backtrace" : 15,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/encoder"
+				},
+				{
+					"backtrace" : 16,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/virtual_disaply"
+				},
+				{
+					"backtrace" : 17,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/input"
+				},
+				{
+					"backtrace" : 18,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/config"
+				},
+				{
+					"backtrace" : 19,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/session"
+				},
+				{
+					"backtrace" : 20,
+					"path" : "C:/Users/PC/Desktop/ipad/ipad/ui"
 				}
 			],
 			"language" : "RC",
@@ -475,97 +671,97 @@
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/main.cpp",
+			"path" : "ipad/main.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/json.cpp",
+			"path" : "ipad/json/json.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/plist.cpp",
+			"path" : "ipad/plist/plist.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/protocol.cpp",
+			"path" : "ipad/protocol/protocol.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/annexb.cpp",
+			"path" : "ipad/annexb/annexb.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/usbmux.cpp",
+			"path" : "ipad/usbmux/usbmux.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/mdns.cpp",
+			"path" : "ipad/mdns/mdns.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/transport.cpp",
+			"path" : "ipad/transport/transport.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/capture.cpp",
+			"path" : "ipad/capture/capture.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/encoder.cpp",
+			"path" : "ipad/encoder/encoder.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/virtual_display.cpp",
+			"path" : "ipad/virtual_disaply/virtual_display.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/input.cpp",
+			"path" : "ipad/input/input.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/config.cpp",
+			"path" : "ipad/config/config.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/session.cpp",
+			"path" : "ipad/session/session.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 0,
-			"path" : "src/ui.cpp",
+			"path" : "ipad/ui/ui.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
 			"backtrace" : 1,
 			"compileGroupIndex" : 1,
-			"path" : "src/app.rc",
+			"path" : "ipad/app.rc",
 			"sourceGroupIndex" : 0
 		}
 	],

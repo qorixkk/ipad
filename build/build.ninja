@@ -49,163 +49,163 @@ cmake_ninja_workdir = C$:/Users/PC/Desktop/ipad/build/
 
 build cmake_object_order_depends_target_PadBridge: phony || .
 
-build CMakeFiles/PadBridge.dir/src/main.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/main.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/main.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/main.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\main.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\main.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/json.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/json.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/json/json.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/json/json.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\json.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\json\json.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\json
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/plist.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/plist.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/plist/plist.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/plist/plist.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\plist.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\plist\plist.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\plist
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/protocol.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/protocol.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/protocol/protocol.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/protocol/protocol.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\protocol.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\protocol\protocol.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\protocol
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/annexb.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/annexb.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/annexb/annexb.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/annexb/annexb.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\annexb.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\annexb\annexb.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\annexb
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/usbmux.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/usbmux.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/usbmux/usbmux.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/usbmux/usbmux.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\usbmux.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\usbmux\usbmux.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\usbmux
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/mdns.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/mdns.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/mdns/mdns.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/mdns/mdns.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\mdns.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\mdns\mdns.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\mdns
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/transport.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/transport.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/transport/transport.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/transport/transport.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\transport.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\transport\transport.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\transport
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/capture.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/capture.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/capture/capture.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/capture/capture.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\capture.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\capture\capture.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\capture
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/encoder.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/encoder.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/encoder/encoder.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/encoder/encoder.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\encoder.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\encoder\encoder.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\encoder
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/virtual_display.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/virtual_display.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/virtual_disaply/virtual_display.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/virtual_disaply/virtual_display.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\virtual_display.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\virtual_disaply\virtual_display.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\virtual_disaply
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/input.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/input.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/input/input.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/input/input.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\input.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\input\input.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\input
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/config.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/config.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/config/config.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/config/config.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\config.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\config\config.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\config
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/session.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/session.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/session/session.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/session/session.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\session.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\session\session.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\session
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/ui.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/ui.cpp || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/ui/ui.cpp.obj: CXX_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/ui/ui.cpp || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\ui.cpp.obj.d
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\ui\ui.cpp.obj.d
   FLAGS = -g -std=c++20 -Wall -Wextra -Wno-unused-parameter -O2 -municode
-  INCLUDES = -IC:/Users/PC/Desktop/ipad/src
+  INCLUDES = -IC:/Users/PC/Desktop/ipad/ipad -IC:/Users/PC/Desktop/ipad/ipad/json -IC:/Users/PC/Desktop/ipad/ipad/plist -IC:/Users/PC/Desktop/ipad/ipad/protocol -IC:/Users/PC/Desktop/ipad/ipad/annexb -IC:/Users/PC/Desktop/ipad/ipad/usbmux -IC:/Users/PC/Desktop/ipad/ipad/mdns -IC:/Users/PC/Desktop/ipad/ipad/transport -IC:/Users/PC/Desktop/ipad/ipad/capture -IC:/Users/PC/Desktop/ipad/ipad/encoder -IC:/Users/PC/Desktop/ipad/ipad/virtual_disaply -IC:/Users/PC/Desktop/ipad/ipad/input -IC:/Users/PC/Desktop/ipad/ipad/config -IC:/Users/PC/Desktop/ipad/ipad/session -IC:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad\ui
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
-build CMakeFiles/PadBridge.dir/src/app.rc.obj: RC_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/src/app.rc || cmake_object_order_depends_target_PadBridge
+build CMakeFiles/PadBridge.dir/ipad/app.rc.obj: RC_COMPILER__PadBridge_unscanned_Debug C$:/Users/PC/Desktop/ipad/ipad/app.rc || cmake_object_order_depends_target_PadBridge
   CONFIG = Debug
   DEFINES = -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -D_UNICODE -D_WIN32_WINNT=0x0A00
-  DEP_FILE = CMakeFiles\PadBridge.dir\src\app.rc.obj.d
-  INCLUDES = -I C:/Users/PC/Desktop/ipad/src
+  DEP_FILE = CMakeFiles\PadBridge.dir\ipad\app.rc.obj.d
+  INCLUDES = -I C:/Users/PC/Desktop/ipad/ipad -I C:/Users/PC/Desktop/ipad/ipad/json -I C:/Users/PC/Desktop/ipad/ipad/plist -I C:/Users/PC/Desktop/ipad/ipad/protocol -I C:/Users/PC/Desktop/ipad/ipad/annexb -I C:/Users/PC/Desktop/ipad/ipad/usbmux -I C:/Users/PC/Desktop/ipad/ipad/mdns -I C:/Users/PC/Desktop/ipad/ipad/transport -I C:/Users/PC/Desktop/ipad/ipad/capture -I C:/Users/PC/Desktop/ipad/ipad/encoder -I C:/Users/PC/Desktop/ipad/ipad/virtual_disaply -I C:/Users/PC/Desktop/ipad/ipad/input -I C:/Users/PC/Desktop/ipad/ipad/config -I C:/Users/PC/Desktop/ipad/ipad/session -I C:/Users/PC/Desktop/ipad/ipad/ui
   OBJECT_DIR = CMakeFiles\PadBridge.dir
-  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\src
+  OBJECT_FILE_DIR = CMakeFiles\PadBridge.dir\ipad
   TARGET_SUPPORT_DIR = CMakeFiles\PadBridge.dir
 
 
@@ -216,7 +216,7 @@ build CMakeFiles/PadBridge.dir/src/app.rc.obj: RC_COMPILER__PadBridge_unscanned_
 #############################################
 # Link the executable PadBridge.exe
 
-build PadBridge.exe: CXX_EXECUTABLE_LINKER__PadBridge_Debug CMakeFiles/PadBridge.dir/src/main.cpp.obj CMakeFiles/PadBridge.dir/src/json.cpp.obj CMakeFiles/PadBridge.dir/src/plist.cpp.obj CMakeFiles/PadBridge.dir/src/protocol.cpp.obj CMakeFiles/PadBridge.dir/src/annexb.cpp.obj CMakeFiles/PadBridge.dir/src/usbmux.cpp.obj CMakeFiles/PadBridge.dir/src/mdns.cpp.obj CMakeFiles/PadBridge.dir/src/transport.cpp.obj CMakeFiles/PadBridge.dir/src/capture.cpp.obj CMakeFiles/PadBridge.dir/src/encoder.cpp.obj CMakeFiles/PadBridge.dir/src/virtual_display.cpp.obj CMakeFiles/PadBridge.dir/src/input.cpp.obj CMakeFiles/PadBridge.dir/src/config.cpp.obj CMakeFiles/PadBridge.dir/src/session.cpp.obj CMakeFiles/PadBridge.dir/src/ui.cpp.obj CMakeFiles/PadBridge.dir/src/app.rc.obj
+build PadBridge.exe: CXX_EXECUTABLE_LINKER__PadBridge_Debug CMakeFiles/PadBridge.dir/ipad/main.cpp.obj CMakeFiles/PadBridge.dir/ipad/json/json.cpp.obj CMakeFiles/PadBridge.dir/ipad/plist/plist.cpp.obj CMakeFiles/PadBridge.dir/ipad/protocol/protocol.cpp.obj CMakeFiles/PadBridge.dir/ipad/annexb/annexb.cpp.obj CMakeFiles/PadBridge.dir/ipad/usbmux/usbmux.cpp.obj CMakeFiles/PadBridge.dir/ipad/mdns/mdns.cpp.obj CMakeFiles/PadBridge.dir/ipad/transport/transport.cpp.obj CMakeFiles/PadBridge.dir/ipad/capture/capture.cpp.obj CMakeFiles/PadBridge.dir/ipad/encoder/encoder.cpp.obj CMakeFiles/PadBridge.dir/ipad/virtual_disaply/virtual_display.cpp.obj CMakeFiles/PadBridge.dir/ipad/input/input.cpp.obj CMakeFiles/PadBridge.dir/ipad/config/config.cpp.obj CMakeFiles/PadBridge.dir/ipad/session/session.cpp.obj CMakeFiles/PadBridge.dir/ipad/ui/ui.cpp.obj CMakeFiles/PadBridge.dir/ipad/app.rc.obj
   CONFIG = Debug
   FLAGS = -g
   LINK_FLAGS = -mwindows -static -static-libgcc -static-libstdc++ -municode

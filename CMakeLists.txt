@@ -8,30 +8,33 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_definitions(-DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00)
 
 set(PADBRIDGE_SOURCES
-    src/main.cpp
-    src/json.cpp
-    src/plist.cpp
-    src/protocol.cpp
-    src/annexb.cpp
-    src/usbmux.cpp
-    src/mdns.cpp
-    src/transport.cpp
-    src/capture.cpp
-    src/encoder.cpp
-    src/virtual_display.cpp
-    src/input.cpp
-    src/config.cpp
-    src/session.cpp
-    src/ui.cpp
+    ipad/main.cpp
+    ipad/json/json.cpp
+    ipad/plist/plist.cpp
+    ipad/protocol/protocol.cpp
+    ipad/annexb/annexb.cpp
+    ipad/usbmux/usbmux.cpp
+    ipad/mdns/mdns.cpp
+    ipad/transport/transport.cpp
+    ipad/capture/capture.cpp
+    ipad/encoder/encoder.cpp
+    ipad/virtual_disaply/virtual_display.cpp
+    ipad/input/input.cpp
+    ipad/config/config.cpp
+    ipad/session/session.cpp
+    ipad/ui/ui.cpp
 )
 
-if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/app.rc")
-    list(APPEND PADBRIDGE_SOURCES src/app.rc)
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ipad/app.rc")
+    list(APPEND PADBRIDGE_SOURCES ipad/app.rc)
 endif()
 
 add_executable(PadBridge WIN32 ${PADBRIDGE_SOURCES})
 
-target_include_directories(PadBridge PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+foreach(source IN LISTS PADBRIDGE_SOURCES)
+    get_filename_component(source_dir "${source}" DIRECTORY)
+    target_include_directories(PadBridge PRIVATE "${source_dir}")
+endforeach()
 
 if(MINGW)
     target_compile_options(PadBridge PRIVATE -Wall -Wextra -Wno-unused-parameter -O2 -municode)
