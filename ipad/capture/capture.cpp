@@ -6,6 +6,7 @@
 #include <dxgi1_5.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace pb::capture {
@@ -97,78 +98,58 @@ struct ComPtr {
     explicit operator bool() const { return ptr != nullptr; }
 };
 
-// Composite the real Windows cursor onto a top-down 32-bit BGRA frame using a small 96x96 GDI scratch DIB
-// so both color cursors and monochrome XOR/AND I-beam cursors render accurately.
+// DrawIconEx composites both color and XOR/AND monochrome cursors onto the frame.
 class CursorCompositor {
 public:
-    CursorCompositor() {
-        HDC screen = GetDC(nullptr);
-        mem_dc_ = CreateCompatibleDC(screen);
-        BITMAPINFO bmi{};
-        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        bmi.bmiHeader.biWidth = BOX;
-        bmi.bmiHeader.biHeight = -BOX; // top-down
-        bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB;
-        dib_ = CreateDIBSection(screen, &bmi, DIB_RGB_COLORS, reinterpret_cast<void**>(&bits_), nullptr, 0);
-        if (dib_ && mem_dc_) {
-            old_bmp_ = SelectObject(mem_dc_, dib_);
-        }
-        ReleaseDC(nullptr, screen);
-    }
+    explicit CursorCompositor(double scale) : scale_(scale) {}
 
     ~CursorCompositor() {
-        if (mem_dc_) {
-            if (old_bmp_) SelectObject(mem_dc_, old_bmp_);
-            DeleteDC(mem_dc_);
-        }
+        if (mem_dc_) DeleteDC(mem_dc_);
         if (dib_) DeleteObject(dib_);
     }
 
     void overlay(uint8_t* frame_bgra, int fw, int fh, int mon_x, int mon_y) {
-        if (!mem_dc_ || !dib_ || !bits_) return;
         CURSORINFO ci{};
         ci.cbSize = sizeof(ci);
         if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) || !ci.hCursor) return;
 
-        int hot_x = 0, hot_y = 0;
         ICONINFO ii{};
-        if (GetIconInfo(ci.hCursor, &ii)) {
-            hot_x = static_cast<int>(ii.xHotspot);
-            hot_y = static_cast<int>(ii.yHotspot);
-            if (ii.hbmMask) DeleteObject(ii.hbmMask);
-            if (ii.hbmColor) DeleteObject(ii.hbmColor);
-        }
-
-        int draw_x = ci.ptScreenPos.x - hot_x - mon_x;
-        int draw_y = ci.ptScreenPos.y - hot_y - mon_y;
-        if (draw_x >= fw || draw_y >= fh || draw_x + BOX <= 0 || draw_y + BOX <= 0) return;
+        if (!GetIconInfo(ci.hCursor, &ii)) return;
+        BITMAP bitmap{};
+        bool color = ii.hbmColor != nullptr;
+        GetObjectW(color ? ii.hbmColor : ii.hbmMask, sizeof(bitmap), &bitmap);
+        if (ii.hbmMask) DeleteObject(ii.hbmMask);
+        if (ii.hbmColor) DeleteObject(ii.hbmColor);
+        // A monochrome cursor stores the AND and XOR masks stacked vertically.
+        int native_width = bitmap.bmWidth;
+        int native_height = color ? bitmap.bmHeight : bitmap.bmHeight / 2;
+        if (native_width <= 0 || native_height <= 0) return;
+        int width = static_cast<int>(std::lround(native_width * scale_));
+        int height = static_cast<int>(std::lround(native_height * scale_));
+        int draw_x = ci.ptScreenPos.x - mon_x - MulDiv(ii.xHotspot, width, native_width);
+        int draw_y = ci.ptScreenPos.y - mon_y - MulDiv(ii.yHotspot, height, native_height);
 
         int x0 = std::max(0, draw_x);
         int y0 = std::max(0, draw_y);
-        int x1 = std::min(fw, draw_x + BOX);
-        int y1 = std::min(fh, draw_y + BOX);
+        int x1 = std::min(fw, draw_x + width);
+        int y1 = std::min(fh, draw_y + height);
         if (x0 >= x1 || y0 >= y1) return;
+        if (!ensure_scratch(x1 - x0, y1 - y0)) return;
 
         // Copy underlying patch from frame into scratch DIB, let Win32 DrawIconEx handle alpha & XOR mask,
         // then copy patch back with opaque alpha.
         for (int y = y0; y < y1; ++y) {
-            int sy = y - draw_y;
-            int sx = x0 - draw_x;
-            std::memcpy(bits_ + (sy * BOX + sx) * 4,
+            std::memcpy(bits_ + static_cast<size_t>(y - y0) * scratch_width_ * 4,
                         frame_bgra + (static_cast<size_t>(y) * fw + x0) * 4,
                         static_cast<size_t>(x1 - x0) * 4);
         }
 
-        DrawIconEx(mem_dc_, 0, 0, ci.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
+        if (!DrawIconEx(mem_dc_, draw_x - x0, draw_y - y0, ci.hCursor, width, height, 0, nullptr, DI_NORMAL)) return;
         GdiFlush();
 
         for (int y = y0; y < y1; ++y) {
-            int sy = y - draw_y;
-            int sx = x0 - draw_x;
             uint8_t* dst = frame_bgra + (static_cast<size_t>(y) * fw + x0) * 4;
-            const uint8_t* src = bits_ + (sy * BOX + sx) * 4;
+            const uint8_t* src = bits_ + static_cast<size_t>(y - y0) * scratch_width_ * 4;
             int count = x1 - x0;
             std::memcpy(dst, src, static_cast<size_t>(count) * 4);
             for (int i = 0; i < count; ++i) {
@@ -178,16 +159,63 @@ public:
     }
 
 private:
-    static constexpr int BOX = 96;
-    HDC mem_dc_ = nullptr;
+    bool ensure_scratch(int width, int height) {
+        if (width <= scratch_width_ && height <= scratch_height_) return true;
+        if (!mem_dc_) return false;
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = std::max(width, scratch_width_);
+        bmi.bmiHeader.biHeight = -std::max(height, scratch_height_);
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HBITMAP dib = CreateDIBSection(mem_dc_, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (!dib) return false;
+        if (!SelectObject(mem_dc_, dib)) {
+            DeleteObject(dib);
+            return false;
+        }
+        if (dib_) DeleteObject(dib_);
+        dib_ = dib;
+        bits_ = static_cast<uint8_t*>(bits);
+        scratch_width_ = bmi.bmiHeader.biWidth;
+        scratch_height_ = -bmi.bmiHeader.biHeight;
+        return true;
+    }
+
+    double scale_;
+    HDC mem_dc_ = CreateCompatibleDC(nullptr);
     HBITMAP dib_ = nullptr;
-    HGDIOBJ old_bmp_ = nullptr;
+    int scratch_width_ = 0;
+    int scratch_height_ = 0;
     uint8_t* bits_ = nullptr;
 };
 
-class GdiCapturer final : public IFrameCapturer {
+class DesktopCapturer : public IFrameCapturer {
 public:
-    explicit GdiCapturer(const MonitorInfo& mon) : mon_(mon) {}
+    DesktopCapturer(const MonitorInfo& mon, double cursor_scale) : mon_(mon), cursor_(cursor_scale) {}
+
+    int width() const override { return mon_.w; }
+    int height() const override { return mon_.h; }
+
+    bool grab(std::vector<uint8_t>& out_bgra, std::string* err) final {
+        if (!grab_desktop(out_bgra, err)) return false;
+        cursor_.overlay(out_bgra.data(), mon_.w, mon_.h, mon_.x, mon_.y);
+        return true;
+    }
+
+protected:
+    virtual bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) = 0;
+    MonitorInfo mon_;
+
+private:
+    CursorCompositor cursor_;
+};
+
+class GdiCapturer final : public DesktopCapturer {
+public:
+    using DesktopCapturer::DesktopCapturer;
 
     ~GdiCapturer() override {
         cleanup();
@@ -222,10 +250,8 @@ public:
     void set_fallback_reason(std::string r) { fallback_reason_ = std::move(r); }
 
     std::string backend_name() const override { return "GDI"; }
-    int width() const override { return mon_.w; }
-    int height() const override { return mon_.h; }
 
-    bool grab(std::vector<uint8_t>& out_bgra, std::string* err) override {
+    bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) override {
         HDC screen_dc = GetDC(nullptr);
         bool created_dc = false;
         if (!screen_dc) {
@@ -266,21 +292,6 @@ public:
             return false;
         }
 
-        // Draw cursor directly onto mem_dc_
-        CURSORINFO ci{};
-        ci.cbSize = sizeof(ci);
-        if (GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && ci.hCursor) {
-            int hot_x = 0, hot_y = 0;
-            ICONINFO ii{};
-            if (GetIconInfo(ci.hCursor, &ii)) {
-                hot_x = static_cast<int>(ii.xHotspot);
-                hot_y = static_cast<int>(ii.yHotspot);
-                if (ii.hbmMask) DeleteObject(ii.hbmMask);
-                if (ii.hbmColor) DeleteObject(ii.hbmColor);
-            }
-            DrawIconEx(mem_dc_, ci.ptScreenPos.x - hot_x - mon_.x, ci.ptScreenPos.y - hot_y - mon_.y,
-                       ci.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
-        }
         GdiFlush();
 
         const size_t total = static_cast<size_t>(mon_.w) * mon_.h * 4;
@@ -303,7 +314,6 @@ private:
         bits_ = nullptr;
     }
 
-    MonitorInfo mon_;
     HDC mem_dc_ = nullptr;
     HBITMAP dib_ = nullptr;
     HGDIOBJ old_obj_ = nullptr;
@@ -311,9 +321,9 @@ private:
     std::string fallback_reason_;
 };
 
-class DxgiCapturer final : public IFrameCapturer {
+class DxgiCapturer final : public DesktopCapturer {
 public:
-    explicit DxgiCapturer(const MonitorInfo& mon) : mon_(mon) {}
+    using DesktopCapturer::DesktopCapturer;
 
     bool init(std::string* err) {
         if (!recreate_duplication(err)) return false;
@@ -321,8 +331,8 @@ public:
         // so static screens immediately stream on frame 0 without black flash!
         std::vector<uint8_t> tmp;
         if (!grab_internal(tmp, 120)) {
-            GdiCapturer seed(mon_);
-            if (!seed.init(nullptr) || !seed.grab(cached_desktop_, nullptr) || cached_desktop_.empty()) {
+            GdiCapturer seed(mon_, 1.0);
+            if (!seed.init(nullptr) || !seed.grab_desktop(cached_desktop_, nullptr) || cached_desktop_.empty()) {
                 cached_desktop_.assign(static_cast<size_t>(mon_.w) * mon_.h * 4, 0x20);
             }
         }
@@ -330,10 +340,8 @@ public:
     }
 
     std::string backend_name() const override { return "DXGI"; }
-    int width() const override { return mon_.w; }
-    int height() const override { return mon_.h; }
 
-    bool grab(std::vector<uint8_t>& out_bgra, std::string* err) override {
+    bool grab_desktop(std::vector<uint8_t>& out_bgra, std::string* err) override {
         if (!dupl_) {
             if (!recreate_duplication(err)) return false;
         }
@@ -344,7 +352,6 @@ public:
             }
             out_bgra = cached_desktop_;
         }
-        cursor_.overlay(out_bgra.data(), mon_.w, mon_.h, mon_.x, mon_.y);
         return true;
     }
 
@@ -520,13 +527,11 @@ private:
         return copied;
     }
 
-    MonitorInfo mon_;
     ComPtr<ID3D11Device> dev_;
     ComPtr<ID3D11DeviceContext> ctx_;
     ComPtr<IDXGIOutputDuplication> dupl_;
     ComPtr<ID3D11Texture2D> staging_;
     std::vector<uint8_t> cached_desktop_;
-    CursorCompositor cursor_;
 };
 
 BOOL CALLBACK enum_mon_proc(HMONITOR hmon, HDC, LPRECT, LPARAM lparam) {
@@ -662,15 +667,15 @@ void set_selftest_synthetic_fallback(bool enabled) {
     g_selftest_synthetic_fallback = enabled;
 }
 
-std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err) {
+std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err, double cursor_scale) {
     std::string dxgi_err;
     {
-        auto dxgi = std::make_unique<DxgiCapturer>(mon);
+        auto dxgi = std::make_unique<DxgiCapturer>(mon, cursor_scale);
         if (dxgi->init(&dxgi_err)) {
             return dxgi;
         }
     }
-    auto gdi = std::make_unique<GdiCapturer>(mon);
+    auto gdi = std::make_unique<GdiCapturer>(mon, cursor_scale);
     gdi->set_fallback_reason(dxgi_err);
     if (gdi->init(err)) {
         // Probe one real grab during creation so headless/isolated desktops fail fast instead of mid-loop

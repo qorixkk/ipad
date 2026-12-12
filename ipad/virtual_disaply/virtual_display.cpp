@@ -235,13 +235,14 @@ struct CcdVirtualState {
 };
 
 bool query_ccd_topology(std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
-                        std::vector<DISPLAYCONFIG_MODE_INFO>& modes) {
+                        std::vector<DISPLAYCONFIG_MODE_INFO>& modes,
+                        UINT32 flags = QDC_ALL_PATHS) {
     for (int attempt = 0; attempt < 5; ++attempt) {
         UINT32 np = 0, nm = 0;
-        if (GetDisplayConfigBufferSizes(QDC_ALL_PATHS, &np, &nm) != ERROR_SUCCESS) return false;
+        if (GetDisplayConfigBufferSizes(flags, &np, &nm) != ERROR_SUCCESS) return false;
         paths.resize(np);
         modes.resize(nm);
-        LONG rc = QueryDisplayConfig(QDC_ALL_PATHS, &np, paths.data(), &nm, modes.data(), nullptr);
+        LONG rc = QueryDisplayConfig(flags, &np, paths.data(), &nm, modes.data(), nullptr);
         if (rc == ERROR_INSUFFICIENT_BUFFER) continue;
         if (rc != ERROR_SUCCESS) return false;
         paths.resize(np);
@@ -283,15 +284,14 @@ bool same_source(const DISPLAYCONFIG_PATH_INFO& a, const DISPLAYCONFIG_PATH_INFO
     return same_luid(a.sourceInfo.adapterId, b.sourceInfo.adapterId) && a.sourceInfo.id == b.sourceInfo.id;
 }
 
-CcdVirtualState find_ccd_virtual_target() {
+CcdVirtualState find_ccd_virtual_target(const std::vector<DISPLAYCONFIG_PATH_INFO>& paths,
+                                        const DISPLAYCONFIG_PATH_INFO* expected_target) {
     CcdVirtualState st;
-    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    if (!query_ccd_topology(paths, modes)) return st;
 
     std::vector<DISPLAYCONFIG_PATH_INFO> candidates;
     for (const auto& p : paths) {
         if (!p.targetInfo.targetAvailable) continue;
+        if (expected_target && !same_target(p, *expected_target)) continue;
         std::string tpath = to_upper(ccd_target_monitor_path(p));
         if (tpath.find("#MTT1337#") != std::string::npos || tpath.find("MTTVDD") != std::string::npos) {
             candidates.push_back(p);
@@ -323,7 +323,27 @@ CcdVirtualState find_ccd_virtual_target() {
     return st;
 }
 
-bool apply_ccd_virtual_layout(int width, int height, int pos_x, int pos_y, int refresh_hz, std::string* err) {
+CcdVirtualState find_ccd_virtual_target(const DISPLAYCONFIG_PATH_INFO* expected_target = nullptr,
+                                        UINT32 flags = QDC_ALL_PATHS) {
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    if (!query_ccd_topology(paths, modes, flags)) return {};
+    return find_ccd_virtual_target(paths, expected_target);
+}
+
+bool get_extended_monitor(const CcdVirtualState& state, capture::MonitorInfo& out_mon) {
+    if (!state.active || state.shared_source || state.gdi_source_name.empty()) return false;
+    for (const auto& monitor : capture::enumerate_monitors()) {
+        if (!monitor.primary && _stricmp(monitor.name.c_str(), state.gdi_source_name.c_str()) == 0) {
+            out_mon = monitor;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool apply_ccd_virtual_layout(const DISPLAYCONFIG_PATH_INFO& expected_target, int width, int height,
+                              int pos_x, int pos_y, int refresh_hz, std::string* err) {
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
     std::vector<DISPLAYCONFIG_MODE_INFO> modes;
     if (!query_ccd_topology(paths, modes)) {
@@ -331,7 +351,7 @@ bool apply_ccd_virtual_layout(int width, int height, int pos_x, int pos_y, int r
         return false;
     }
 
-    CcdVirtualState vst = find_ccd_virtual_target();
+    CcdVirtualState vst = find_ccd_virtual_target(paths, &expected_target);
     if (!vst.found) {
         if (err) *err = "Windows 尚未枚举到虚拟显示目标 (#MTT1337#)。";
         return false;
@@ -357,8 +377,8 @@ bool apply_ccd_virtual_layout(int width, int height, int pos_x, int pos_y, int r
             // Allocate an unused GDI display source on the same adapter so we split clone mode into extended desktop!
             bool found_unused = false;
             for (const auto& p : paths) {
-                if (same_luid(p.sourceInfo.adapterId, target.sourceInfo.adapterId) && !source_in_use(p)) {
-                    target.sourceInfo = p.sourceInfo;
+                if (same_target(p, vst.path) && p.targetInfo.targetAvailable && !source_in_use(p)) {
+                    target = p;
                     found_unused = true;
                     break;
                 }
@@ -379,8 +399,17 @@ bool apply_ccd_virtual_layout(int width, int height, int pos_x, int pos_y, int r
         smode.sourceMode.position.x = pos_x;
         smode.sourceMode.position.y = pos_y;
 
-        target.sourceInfo.modeInfoIdx = static_cast<UINT32>(modes.size());
-        modes.push_back(smode);
+        auto existing = std::find_if(modes.begin(), modes.end(), [&](const DISPLAYCONFIG_MODE_INFO& mode) {
+            return mode.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
+                   same_luid(mode.adapterId, smode.adapterId) && mode.id == smode.id;
+        });
+        if (existing == modes.end()) {
+            target.sourceInfo.modeInfoIdx = static_cast<UINT32>(modes.size());
+            modes.push_back(smode);
+        } else {
+            target.sourceInfo.modeInfoIdx = static_cast<UINT32>(existing - modes.begin());
+            *existing = smode;
+        }
 
         target.targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
         target.targetInfo.rotation = DISPLAYCONFIG_ROTATION_IDENTITY;
@@ -573,21 +602,19 @@ void recover_orphan() {
     auto vst = find_ccd_virtual_target();
     if (vst.found && vst.active) {
         // Never detach if the user manually made the virtual display their primary screen
-        bool is_primary = false;
         for (const auto& m : capture::enumerate_monitors()) {
-            if (_stricmp(m.name.c_str(), vst.gdi_source_name.c_str()) == 0 && m.primary) {
-                is_primary = true;
-                break;
+            if (!vst.shared_source && m.primary && _stricmp(m.name.c_str(), vst.gdi_source_name.c_str()) == 0) {
+                std::error_code ec;
+                std::filesystem::remove(lease_path(), ec);
+                return;
             }
         }
-        if (!is_primary) {
-            std::string dummy;
-            apply_ccd_virtual_layout(0, 0, 0, 0, 60, &dummy);
-        }
+        std::string dummy;
+        apply_ccd_virtual_layout(vst.path, 0, 0, 0, 0, 60, &dummy);
     }
 
     std::string dummy_err;
-    set_vdd_device_enabled(st.instance_id, false, &dummy_err);
+    if (!set_vdd_device_enabled(st.instance_id, false, &dummy_err)) return;
     std::error_code ec;
     std::filesystem::remove(lease_path(), ec);
 }
@@ -760,7 +787,7 @@ bool install_or_repair_driver(bool interactive, std::string* err) {
     auto vst = find_ccd_virtual_target();
     if (vst.found && vst.active) {
         std::string dummy;
-        apply_ccd_virtual_layout(0, 0, 0, 0, 60, &dummy);
+        apply_ccd_virtual_layout(vst.path, 0, 0, 0, 0, 60, &dummy);
     }
     std::string dummy_err;
     set_vdd_device_enabled(devs[0].instance_id, false, &dummy_err);
@@ -781,11 +808,10 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
                                    capture::MonitorInfo& out_mon,
                                    std::string* err) {
     if (attached_ && (borrowed_ || (last_wanted_ == wanted && last_refresh_ == refresh_hz))) {
-        for (const auto& m : capture::enumerate_monitors()) {
-            if (_stricmp(m.name.c_str(), monitor_name_.c_str()) == 0 && !m.primary) {
-                out_mon = m;
-                return true;
-            }
+        const auto active = find_ccd_virtual_target(nullptr, QDC_ONLY_ACTIVE_PATHS);
+        if (_stricmp(active.gdi_source_name.c_str(), monitor_name_.c_str()) == 0 &&
+            get_extended_monitor(active, out_mon)) {
+            return true;
         }
     }
 
@@ -805,6 +831,8 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
             if (!set_vdd_device_enabled(st.instance_id, true, err)) {
                 return false;
             }
+            // close() must release this device even if configuring its display path fails.
+            attached_ = true;
         }
     }
 
@@ -851,7 +879,7 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
             {"monitor_path", vst.target_monitor_path}
         }));
 
-        if (!apply_ccd_virtual_layout(chosen.w, chosen.h, pos.first, pos.second, chosen.hz, err)) {
+        if (!apply_ccd_virtual_layout(vst.path, chosen.w, chosen.h, pos.first, pos.second, chosen.hz, err)) {
             return false;
         }
 
@@ -859,20 +887,16 @@ bool VirtualDisplaySession::attach(std::pair<int, int> wanted,
         placed_pos_ = pos;
         last_wanted_ = wanted;
         last_refresh_ = refresh_hz;
-        vst = find_ccd_virtual_target();
     }
 
     attached_ = true;
-    monitor_name_ = vst.gdi_source_name;
 
     auto mon_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < mon_deadline) {
-        for (const auto& m : capture::enumerate_monitors()) {
-            if (!m.primary && (_stricmp(m.name.c_str(), monitor_name_.c_str()) == 0 || m.is_virtual)) {
-                monitor_name_ = m.name;
-                out_mon = m;
-                return true;
-            }
+        const auto active = find_ccd_virtual_target(&vst.path, QDC_ONLY_ACTIVE_PATHS);
+        if (get_extended_monitor(active, out_mon)) {
+            monitor_name_ = out_mon.name;
+            return true;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
     }

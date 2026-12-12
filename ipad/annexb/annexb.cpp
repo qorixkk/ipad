@@ -16,7 +16,7 @@ size_t find_start_code3(const uint8_t* data, size_t len, size_t from) {
     return len;
 }
 
-} // namespace
+} 
 
 std::vector<std::vector<uint8_t>> split_nals(const uint8_t* data, size_t len) {
     std::vector<std::vector<uint8_t>> raw;
@@ -127,4 +127,4 @@ std::pair<std::vector<uint8_t>, bool> Normaliser::access_unit(const uint8_t* dat
     return {std::move(out), is_idr};
 }
 
-} // namespace pb::annexb
+} 

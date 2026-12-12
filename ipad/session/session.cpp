@@ -223,6 +223,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
 
     capture::MonitorInfo current_mon{};
     std::pair<int, int> current_stream_size{0, 0};
+    double current_cursor_scale = 1.0;
     int current_fps = 0;
     bool pipeline_ready = false;
 
@@ -352,6 +353,13 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                                                          settings.video.fps);
             int new_fps = settings.video.fps;
 
+            // The receiver fits the video into its panel. Convert iPad points to
+            // capture pixels so the cursor stays legible after encoding and display.
+            double panel_fit = std::min(static_cast<double>(panel->first) / target_mon.w,
+                                        static_cast<double>(panel->second) / target_mon.h);
+            double panel_scale = hello.get("panel").get("scale").as_double(1.0);
+            double cursor_scale = std::clamp(panel_scale / panel_fit, 1.0, 8.0);
+
             bool changed = !pipeline_ready ||
                            target_mon.name != current_mon.name ||
                            target_mon.w != current_mon.w ||
@@ -359,6 +367,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                            target_mon.x != current_mon.x ||
                            target_mon.y != current_mon.y ||
                            new_stream_size != current_stream_size ||
+                           cursor_scale != current_cursor_scale ||
                            new_fps != current_fps;
 
             if (changed) {
@@ -371,7 +380,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
                                                     new_fps, bitrate_kbps, err);
                 if (!h264) break;
 
-                capturer = capture::create_capturer(target_mon, err);
+                capturer = capture::create_capturer(target_mon, err, cursor_scale);
                 if (!capturer) break;
 
                 if (!injector) {
@@ -382,6 +391,7 @@ bool StreamController::run_connected_session(transport::ConnectedSession& conn,
 
                 current_mon = target_mon;
                 current_stream_size = new_stream_size;
+                current_cursor_scale = cursor_scale;
                 current_fps = new_fps;
                 pipeline_ready = true;
 

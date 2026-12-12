@@ -43,7 +43,8 @@ public:
 };
 
 // Creates DXGI Desktop Duplication capturer first, automatically falling back to GDI BitBlt.
-std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err = nullptr);
+std::unique_ptr<IFrameCapturer> create_capturer(const MonitorInfo& mon, std::string* err = nullptr,
+                                              double cursor_scale = 1.0);
 
 // Enables synthetic moving test-pattern fallback exclusively for headless CI / --self-test desktops.
 void set_selftest_synthetic_fallback(bool enabled);
