@@ -8,6 +8,8 @@ PadBridge 将 Windows 10/11 的桌面通过 Wi-Fi 或 USB 传到 iPad。你可�
 
 ## 快速开始
 
+从源码构建后，双击 `PadBridgeUI.exe` 打开新版控制面板。请让它和 `PadBridge.exe` 位于同一目录。关闭面板可以保留连接，选择「更多工具」中的「退出 PadBridge」会同时结束串流。驱动管理和壁纸开关可从「更多工具」进入原版窗口。详见[控制面板说明](ui/README.md)。
+
 第一次使用，建议先选 **仅 Wi-Fi、iPad 原生、60 FPS、自动码率**。想先验证两台设备能否连通，可以选择「镜像主屏」，无需安装虚拟副屏驱动。
 
 1. 在 iPad 上安装并打开 **[OpenDisplay](https://apps.apple.com/app/id6780264891)**，允许访问本地网络。使用期间让 iPad 保持亮屏，应用留在前台。
@@ -49,7 +51,8 @@ PadBridge 的发送目标最高为 **60 FPS**。如果 iPad 上报的屏幕刷�
 
 - 单指轻点对应左键，拖动可移动窗口，长按约 0.6 秒后松开对应右键。双指可滚动。接收端提供 Apple Pencil 数据时，程序可通过 Windows Ink 传递压感和倾斜角。
 - 「同步主屏壁纸」默认开启，仅作用于 PadBridge 创建的虚拟副屏。镜像主屏、手选副屏和借用的已有虚拟屏不会单独设置壁纸。
-- 使用 Wallpaper Engine 时，先启动它，再以普通用户权限运行 PadBridge。程序约每 3 秒检查一次，优先跟随可识别的场景、视频或图片，也可同步 Windows 静态图片。副屏的裁剪范围和动画进度可能与主屏不同。同步失败不影响串流。
+- **两块屏幕独立使用、共用壁纸播放进度**时，PadBridge 选「扩展屏幕」，Wallpaper Engine 的显示器设置选「克隆单个壁纸」。克隆会影响 Wallpaper Engine 管理的所有显示器。PadBridge 检测到克隆布局时会保留现有播放，不再给副屏单独加载壁纸。iPad 的传输和解码仍会带来少量延迟。
+- 如果希望每块屏幕都有独立的壁纸设置，使用 Wallpaper Engine 的每屏独立布局。先启动它，再以普通用户权限运行 PadBridge。程序约每 3 秒检查一次，优先跟随可识别的场景、视频或图片，也可同步 Windows 静态图片。分别播放同一文件时，裁剪和进度可能不同。
 
 ## 断线与卡顿
 
@@ -145,7 +148,7 @@ $app = '.\release\PadBridge-WiFi.exe'
 .\build.ps1
 ```
 
-脚本在 `build` 目录中生成 Release 版本，再把 `build\PadBridge.exe` 复制到项目根目录。它不会更新 `release\PadBridge-WiFi.exe`。
+脚本在 `build-desktop` 目录中生成 Release 版本，再把 `PadBridge.exe` 和 `PadBridgeUI.exe` 复制到项目根目录。它不会更新 `release\PadBridge-WiFi.exe`。
 
 如果已有的 `build` 缓存指向其他机器，或希望同时运行测试，可以使用独立构建目录。
 
@@ -155,7 +158,7 @@ cmake --build build-local --parallel 2
 ctest --test-dir build-local --output-on-failure
 ```
 
-此时程序位于 `build-local\PadBridge.exe`。四组测试覆盖壁纸映射、虚拟副屏任务参数、视频转换与帧率协商，以及 Wi-Fi 延迟握手、连接重置、设备 ID 校验和队列拥堵。本机回环测试无法衡量实际无线链路的稳定性。
+此时可运行 `build-local\PadBridgeUI.exe` 打开面板，或运行 `build-local\PadBridge.exe` 打开原版窗口。五组测试覆盖面板选项、壁纸映射和克隆布局、虚拟副屏任务参数、视频转换与帧率协商，以及 Wi-Fi 延迟握手、连接重置、设备 ID 校验和队列拥堵。本机回环测试无法衡量实际无线链路的稳定性。
 
 ### 代码导览
 
@@ -163,6 +166,7 @@ ctest --test-dir build-local --output-on-failure
 
 | 目录 | 职责 |
 | --- | --- |
+| `ui` | 独立桌面控制面板、图表与连接设置 |
 | `ipad/ui`、`ipad/config` | 窗口、托盘、状态面板和设置保存 |
 | `ipad/session`、`ipad/transport` | 串流会话、心跳、快速重连和有序发送 |
 | `ipad/mdns`、`ipad/usbmux`、`ipad/protocol` | 局域网发现、USB 通道和 OpenDisplay 协议 |

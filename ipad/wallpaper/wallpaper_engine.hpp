@@ -25,6 +25,7 @@ struct Selection {
     std::filesystem::path current;
 };
 
+bool uses_clone(const json::Value& general);
 std::optional<Selection> select(const json::Value& general, const Monitors& monitors);
 
 class Session {

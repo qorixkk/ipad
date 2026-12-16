@@ -67,7 +67,12 @@ bool trusted_engine(const fs::path& exe) {
     return valid;
 }
 
-std::optional<Selection> read_selection(const fs::path& exe, const Monitors& monitors) {
+struct Layout {
+    bool cloned = false;
+    std::optional<Selection> selection;
+};
+
+Layout read_layout(const fs::path& exe, const Monitors& monitors) {
     wchar_t username[257]{};
     DWORD size = static_cast<DWORD>(std::size(username));
     if (!GetUserNameW(username, &size)) return {};
@@ -78,7 +83,9 @@ std::optional<Selection> read_selection(const fs::path& exe, const Monitors& mon
     if (!in.seekg(0).read(text.data(), length)) return {};
     auto root = json::parse_or_null(text);
     for (auto& [key, profile] : root.as_object()) {
-        if (_wcsicmp(win::utf8_to_wide(key).c_str(), username) == 0) return select(profile.get("general"), monitors);
+        if (_wcsicmp(win::utf8_to_wide(key).c_str(), username) != 0) continue;
+        const auto& general = profile.get("general");
+        return {uses_clone(general), select(general, monitors)};
     }
     return {};
 }
@@ -125,6 +132,11 @@ bool send(const fs::path& exe, int slot, const fs::path& file) {
 
 } // namespace
 
+bool uses_clone(const json::Value& general) {
+    const auto& layout = general.get("wallpaperconfig").get("layout");
+    return layout.is_int() && layout.as_int() == 2;
+}
+
 std::optional<Selection> select(const json::Value& general, const Monitors& monitors) {
     const auto& user = general.get("user");
     const auto& config = general.get("wallpaperconfig");
@@ -162,7 +174,14 @@ std::optional<Selection> select(const json::Value& general, const Monitors& moni
 const char* Session::update(const Monitors& monitors) {
     auto exe = running_engine();
     if (exe.empty()) return nullptr;
-    auto next = read_selection(exe, monitors);
+    auto [cloned, next] = read_layout(exe, monitors);
+    if (cloned) {
+        // One playback clock already drives both outputs. Leave both wallpapers alone,
+        // including when the user switched to clone mode during this session.
+        applied_.reset();
+        retry_at_ = {};
+        return "Wallpaper Engine 正在克隆同一壁纸";
+    }
     if (!next) return nullptr;
     if (next->current == next->source) {
         retry_at_ = {};
@@ -185,7 +204,7 @@ const char* Session::update(const Monitors& monitors) {
 
 void Session::restore(const Monitors& monitors) {
     if (!applied_ || running_engine() != executable_) return;
-    auto now = read_selection(executable_, monitors);
+    auto now = read_layout(executable_, monitors).selection;
     if (now && now->slot == applied_->slot && now->current == applied_->source) {
         send(executable_, applied_->slot, applied_->current);
     }

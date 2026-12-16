@@ -23,6 +23,14 @@ int main() {
     if (!selection || selection->slot != 0 || selection->source.filename() != "primary.jpg" ||
         selection->current.filename() != "tablet.jpg") return 2;
     if (wallpaper::engine::select(general, {L"primary", L"tablet", {L"unknown"}})) return 3;
+    if (wallpaper::engine::uses_clone(general)) return 5;
+    general["wallpaperconfig"]["layout"] = 2;
+    if (!wallpaper::engine::uses_clone(general) || wallpaper::engine::select(general, monitors)) return 6;
+    general["wallpaperconfig"]["layout"] = 1;
+    if (wallpaper::engine::uses_clone(general)) return 7;
+    general["wallpaperconfig"]["layout"] = "2";
+    if (wallpaper::engine::uses_clone(general)) return 8;
+    general["wallpaperconfig"]["layout"] = 0;
     general["user"]["monitormap"]["tablet"]["location"] = 2;
     if (wallpaper::engine::select(general, monitors)) return 4;
     return 0;
