@@ -188,6 +188,9 @@ void Nv12Converter::prepare(int src_w, int dst_w) {
 
 void Nv12Converter::convert(const uint8_t* src, int src_w, int src_h,
                             uint8_t* dst, int dst_w, int dst_h) noexcept {
+    dst_w &= ~1;
+    dst_h &= ~1;
+    if (!src || !dst || src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0) return;
 #ifdef PB_X86_SIMD
     static const bool simd = has_ssse3();
     static const bool wide = has_avx2();

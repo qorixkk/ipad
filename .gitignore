@@ -1,8 +1,9 @@
-# Local CMake output and packaged builds
+# Local CMake output, IDE local settings, and packaged builds
 /build/
 /build-*/
 /release/
 /.cache/
+/.vscode/
 /PadBridge.exe
 /PadBridgeUI.exe
 /PadBridge-preview.png

@@ -69,6 +69,13 @@ void cli_print(const std::string& s) {
     }
 }
 
+std::filesystem::path exe_directory() {
+    wchar_t exe[32768]{};
+    DWORD n = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+    if (n == 0 || n >= std::size(exe)) return std::filesystem::current_path();
+    return std::filesystem::path(exe).parent_path();
+}
+
 void print_help() {
     cli_print(
         "PadBridge C++ v0.4.0 — iPad USB(usbmuxd) + Wi-Fi(mDNS/TCP) 双通道低延迟显示器\n\n"
@@ -92,6 +99,7 @@ void print_help() {
         "      --resolution native|<宽x高>      分辨率（默认 native）\n"
         "      --fps <15..60>                   目标帧率（默认 60 FPS，按接收端上限协商）\n"
         "      --bitrate <0..50>                码率 Mbps（0=自动：USB 24M / Wi-Fi 10M）\n"
+        "  PadBridge.exe --preview|--sample     导出控制面板预览截图 PadBridge-preview.png\n"
         "  PadBridge.exe --self-test            运行协议、双通道回环、抓屏编码与帧率自检\n"
     );
 }
@@ -621,8 +629,19 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         return pb::ui::run_gui(hInstance);
     }
 
-    attach_cli_console();
     const std::string& cmd = args[1];
+    if (cmd == "--preview" || cmd == "/preview" || cmd == "--sample" || cmd == "/sample") {
+        bool sample = (cmd == "--sample" || cmd == "/sample");
+        return pb::ui::run_preview(hInstance, sample, exe_directory() / L"PadBridge-preview.png");
+    }
+    if (cmd == "--export-icon" || cmd == "/icon") {
+        std::filesystem::path out = (args.size() >= 3)
+            ? std::filesystem::path(pb::win::utf8_to_wide(args[2]))
+            : (exe_directory() / L"ui" / L"panel.ico");
+        return pb::ui::export_icon(out) ? 0 : 8;
+    }
+
+    attach_cli_console();
 
     if (cmd == "--help" || cmd == "-h" || cmd == "help") {
         print_help();

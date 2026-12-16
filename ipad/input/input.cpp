@@ -216,25 +216,20 @@ void InputInjector::handle_scroll(const json::Value& msg) {
     if (!std::isfinite(dx) || !std::isfinite(dy)) return;
     if (std::abs(dx) > 10000.0 || std::abs(dy) > 10000.0) return;
 
-    constexpr double kStep = 40.0;
-    scroll_ax_ += dx;
-    scroll_ay_ += dy;
+    // Emit fine-grained sub-detent wheel deltas (120 units per 40 px) for smooth trackpad-like scrolling.
+    constexpr double kWheelPerPx = static_cast<double>(WHEEL_DELTA) / 40.0;
+    scroll_ax_ += dx * kWheelPerPx;
+    scroll_ay_ += dy * kWheelPerPx;
 
-    while (scroll_ay_ >= kStep) {
-        scroll_ay_ -= kStep;
-        send_mouse_flag(MOUSEEVENTF_WHEEL, static_cast<DWORD>(WHEEL_DELTA));
+    int dy_ticks = static_cast<int>(scroll_ay_);
+    if (dy_ticks != 0) {
+        scroll_ay_ -= dy_ticks;
+        send_mouse_flag(MOUSEEVENTF_WHEEL, static_cast<DWORD>(dy_ticks));
     }
-    while (scroll_ay_ <= -kStep) {
-        scroll_ay_ += kStep;
-        send_mouse_flag(MOUSEEVENTF_WHEEL, static_cast<DWORD>(-WHEEL_DELTA));
-    }
-    while (scroll_ax_ >= kStep) {
-        scroll_ax_ -= kStep;
-        send_mouse_flag(MOUSEEVENTF_HWHEEL, static_cast<DWORD>(-WHEEL_DELTA));
-    }
-    while (scroll_ax_ <= -kStep) {
-        scroll_ax_ += kStep;
-        send_mouse_flag(MOUSEEVENTF_HWHEEL, static_cast<DWORD>(WHEEL_DELTA));
+    int dx_ticks = static_cast<int>(scroll_ax_);
+    if (dx_ticks != 0) {
+        scroll_ax_ -= dx_ticks;
+        send_mouse_flag(MOUSEEVENTF_HWHEEL, static_cast<DWORD>(-dx_ticks));
     }
 }
 

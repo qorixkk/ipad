@@ -19,7 +19,7 @@ set(PADBRIDGE_CORE_SOURCES
     ipad/capture/capture.cpp
     ipad/encoder/encoder.cpp
     ipad/encoder/nv12.cpp
-    ipad/virtual_disaply/virtual_display.cpp
+    ipad/virtual_display/virtual_display.cpp
     ipad/wallpaper/wallpaper.cpp
     ipad/wallpaper/wallpaper_engine.cpp
     ipad/input/input.cpp
@@ -33,15 +33,16 @@ foreach(source IN LISTS PADBRIDGE_CORE_SOURCES)
     target_include_directories(PadBridgeCore PUBLIC "${source_dir}")
 endforeach()
 
-add_executable(PadBridge WIN32 ipad/main.cpp ipad/ui/ui.cpp ipad/ui/dashboard.cpp)
-target_include_directories(PadBridge PRIVATE ipad/ui)
-target_link_libraries(PadBridge PRIVATE PadBridgeCore)
-if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ipad/app.rc")
-    target_sources(PadBridge PRIVATE ipad/app.rc)
-endif()
+add_executable(PadBridge WIN32
+    ipad/main.cpp
+    ui/ui.cpp
+    ui/app.rc
+)
+target_include_directories(PadBridge PRIVATE ui)
+target_link_libraries(PadBridge PRIVATE PadBridgeCore gdiplus comctl32 dwmapi)
 
 if(MINGW)
-    target_compile_options(PadBridgeCore PUBLIC -Wall -Wextra -Wno-unused-parameter -O2)
+    target_compile_options(PadBridgeCore PUBLIC -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -O2)
     target_link_options(PadBridgeCore INTERFACE -static -static-libgcc -static-libstdc++)
     target_compile_options(PadBridge PRIVATE -municode)
     target_link_options(PadBridge PRIVATE -municode)
@@ -67,24 +68,6 @@ target_link_libraries(PadBridgeCore PRIVATE
     setupapi
     cfgmgr32
     newdev
-    shlwapi
-    winhttp
-    bcrypt
     wintrust
     crypt32
 )
-target_link_libraries(PadBridge PRIVATE comctl32 dwmapi)
-
-if(WIN32)
-    add_executable(PadBridgeUI WIN32 ui/main.cpp ui/app.rc)
-    target_include_directories(PadBridgeUI PRIVATE ui)
-    target_link_libraries(PadBridgeUI PRIVATE gdiplus gdi32 user32 shell32 dwmapi ole32 uuid)
-    if(MINGW)
-        target_compile_options(PadBridgeUI PRIVATE -municode -Wall -Wextra -Wno-missing-field-initializers)
-        target_link_options(PadBridgeUI PRIVATE -municode -static)
-    elseif(MSVC)
-        target_compile_options(PadBridgeUI PRIVATE /utf-8 /EHsc)
-    endif()
-endif()
-
-

@@ -42,6 +42,16 @@ std::string to_upper(std::string s) {
     return s;
 }
 
+std::wstring escape_ps_single_quoted(std::wstring_view text) {
+    std::wstring out;
+    out.reserve(text.size());
+    for (wchar_t ch : text) {
+        if (ch == L'\'') out += L"''";
+        else out.push_back(ch);
+    }
+    return out;
+}
+
 std::filesystem::path install_dir() {
     const wchar_t* pd = _wgetenv(L"ProgramData");
     std::filesystem::path base = (pd && *pd) ? std::filesystem::path(pd) : std::filesystem::path(L"C:\\ProgramData");
@@ -677,6 +687,13 @@ void recover_orphan() {
 }
 
 bool install_or_repair_driver(bool interactive, std::string* err) {
+    SYSTEM_INFO sys_info{};
+    GetNativeSystemInfo(&sys_info);
+    if (sys_info.wProcessorArchitecture != PROCESSOR_ARCHITECTURE_AMD64 &&
+        sys_info.wProcessorArchitecture != PROCESSOR_ARCHITECTURE_INTEL) {
+        if (err) *err = "虚拟副屏驱动安装包仅支持 x64/x86 Windows 系统，暂不支持当前处理器架构。";
+        return false;
+    }
     if (!check_is_admin()) {
         if (err) *err = "安装虚拟副屏驱动需要管理员权限（请通过界面按钮提权运行，或以管理员终端执行 install-display-driver）。";
         return false;
@@ -707,7 +724,7 @@ bool install_or_repair_driver(bool interactive, std::string* err) {
             L"Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing; "
             L"if ((Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'SHA256 mismatch' }; "
             L"Expand-Archive -Path $zip -DestinationPath $tmp -Force; "
-            L"$dst='" + dir.wstring() + L"'; "
+            L"$dst='" + escape_ps_single_quoted(dir.wstring()) + L"'; "
             L"foreach ($f in @('MttVDD.inf','MttVDD.dll','mttvdd.cat')) { "
             L"  Copy-Item -LiteralPath (Join-Path $tmp ('VirtualDisplayDriver\\' + $f)) -Destination (Join-Path $dst $f) -Force "
             L"}; "
@@ -823,7 +840,7 @@ bool install_or_repair_driver(bool interactive, std::string* err) {
         L"try { $f=$s.GetFolder('\\PadBridgeDisplayControl') } catch { $f=$s.GetFolder('\\').CreateFolder('PadBridgeDisplayControl',$sec) }; "
         L"$f.SetSecurityDescriptor($sec,0); "
         L"$ps=Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'; "
-        L"$script='" + (cdir / L"display_control.ps1").wstring() + L"'; "
+        L"$script='" + escape_ps_single_quoted((cdir / L"display_control.ps1").wstring()) + L"'; "
         L"foreach ($en in @(0,1)) { "
         L"  $n=if($en){'Enable'}else{'Disable'}; "
         L"  $d=$s.NewTask(0); $d.Principal.UserId='S-1-5-18'; $d.Principal.LogonType=5; $d.Principal.RunLevel=1; "

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <atomic>
+#include <mutex>
 #include <new>
 
 namespace pb::encoder {
@@ -541,7 +542,24 @@ bool probe_encoder_activate(IMFActivate* act,
     return saw_idr;
 }
 
+std::mutex g_verified_mft_mu;
+int g_verified_mft_pass = -1;
+std::string g_verified_mft_label;
+
+std::string activate_label(IMFActivate* act, int pass) {
+    wchar_t* fname = nullptr;
+    UINT32 flen = 0;
+    std::string label = (pass == 0) ? "Hardware H.264 MFT" : "Software H.264 MFT";
+    if (SUCCEEDED(act->GetAllocatedString(MFT_FRIENDLY_NAME_Attribute, &fname, &flen)) && fname) {
+        std::string got = wide_to_utf8(fname);
+        if (!got.empty()) label = got + (pass == 0 ? " (GPU)" : " (CPU)");
+        CoTaskMemFree(fname);
+    }
+    return label;
+}
+
 std::unique_ptr<MftEncoder> create_fresh_by_index(UINT32 enum_flags,
+                                                  int pass,
                                                   const MFT_REGISTER_TYPE_INFO& out_info,
                                                   UINT32 target_index,
                                                   const std::string& label,
@@ -553,7 +571,7 @@ std::unique_ptr<MftEncoder> create_fresh_by_index(UINT32 enum_flags,
     IMFActivate** fresh = nullptr;
     UINT32 count = 0;
     if (FAILED(MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER, enum_flags, nullptr, &out_info, &fresh, &count)) ||
-        !fresh || target_index >= count) {
+        !fresh || count == 0) {
         if (fresh) {
             for (UINT32 j = 0; j < count; ++j) fresh[j]->Release();
             CoTaskMemFree(fresh);
@@ -562,9 +580,19 @@ std::unique_ptr<MftEncoder> create_fresh_by_index(UINT32 enum_flags,
         return nullptr;
     }
 
+    UINT32 match = target_index;
+    if (match >= count || activate_label(fresh[match], pass) != label) {
+        for (UINT32 j = 0; j < count; ++j) {
+            if (activate_label(fresh[j], pass) == label) {
+                match = j;
+                break;
+            }
+        }
+    }
+
     std::unique_ptr<MftEncoder> enc;
     for (UINT32 j = 0; j < count; ++j) {
-        if (j == target_index) {
+        if (j == match) {
             enc = std::make_unique<MftEncoder>(label, w, h, fps, bitrate_kbps);
             enc->adopt_activate(fresh[j]);
             if (!enc->init(fresh[j], err)) {
@@ -607,6 +635,23 @@ std::unique_ptr<IH264Encoder> create_h264_encoder(int width,
         MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_ASYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER
     };
 
+    // Fast path: reuse an MFT already verified to produce valid H.264 IDR frames in this process.
+    {
+        int cached_pass = -1;
+        std::string cached_label;
+        {
+            std::lock_guard<std::mutex> lk(g_verified_mft_mu);
+            cached_pass = g_verified_mft_pass;
+            cached_label = g_verified_mft_label;
+        }
+        if (cached_pass >= 0 && cached_pass < 2 && !cached_label.empty()) {
+            auto fast = create_fresh_by_index(flag_passes[cached_pass], cached_pass, out_info,
+                                              UINT32_MAX, cached_label,
+                                              width, height, fps, bitrate_kbps, nullptr);
+            if (fast) return fast;
+        }
+    }
+
     std::string errors;
     for (int pass = 0; pass < 2; ++pass) {
         IMFActivate** activates = nullptr;
@@ -618,14 +663,7 @@ std::unique_ptr<IH264Encoder> create_h264_encoder(int width,
         std::string winning_label;
 
         for (UINT32 i = 0; i < count; ++i) {
-            wchar_t* fname = nullptr;
-            UINT32 flen = 0;
-            std::string label = (pass == 0) ? "Hardware H.264 MFT" : "Software H.264 MFT";
-            if (SUCCEEDED(activates[i]->GetAllocatedString(MFT_FRIENDLY_NAME_Attribute, &fname, &flen)) && fname) {
-                std::string got = wide_to_utf8(fname);
-                if (!got.empty()) label = got + (pass == 0 ? " (GPU)" : " (CPU)");
-                CoTaskMemFree(fname);
-            }
+            std::string label = activate_label(activates[i], pass);
 
             if (winning_index < 0) {
                 std::string one_err;
@@ -643,10 +681,13 @@ std::unique_ptr<IH264Encoder> create_h264_encoder(int width,
 
         if (winning_index >= 0) {
             std::string fresh_err;
-            auto chosen = create_fresh_by_index(flag_passes[pass], out_info,
+            auto chosen = create_fresh_by_index(flag_passes[pass], pass, out_info,
                                                 static_cast<UINT32>(winning_index), winning_label,
                                                 width, height, fps, bitrate_kbps, &fresh_err);
             if (chosen) {
+                std::lock_guard<std::mutex> lk(g_verified_mft_mu);
+                g_verified_mft_pass = pass;
+                g_verified_mft_label = winning_label;
                 return chosen;
             }
             if (!fresh_err.empty()) {

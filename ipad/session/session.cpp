@@ -93,7 +93,7 @@ void StreamController::publish(RuntimeStatus st) {
         {"message", st.message},
         {"updated_ms", epoch_ms_now()}
     });
-    config::write_json_atomic(config::state_path(), doc);
+    config::write_json_atomic(config::state_path(), doc, false);
 
     if (cb) cb(st);
 }

@@ -155,7 +155,7 @@ std::filesystem::path log_path() {
     return local_appdata_dir() / L"padbridge.log";
 }
 
-bool write_json_atomic(const std::filesystem::path& path, const json::Value& val) {
+bool write_json_atomic(const std::filesystem::path& path, const json::Value& val, bool write_through) {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     auto tmp = path;
@@ -168,7 +168,8 @@ bool write_json_atomic(const std::filesystem::path& path, const json::Value& val
         ofs.flush();
         if (!ofs) return false;
     }
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    DWORD flags = MOVEFILE_REPLACE_EXISTING | (write_through ? MOVEFILE_WRITE_THROUGH : 0);
+    if (!MoveFileExW(tmp.c_str(), path.c_str(), flags)) {
         std::filesystem::remove(tmp, ec);
         return false;
     }

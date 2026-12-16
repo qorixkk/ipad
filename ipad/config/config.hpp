@@ -49,7 +49,7 @@ std::filesystem::path settings_path();     // %APPDATA%\PadBridgeCpp\connection.
 std::filesystem::path state_path();        // %LOCALAPPDATA%\PadBridgeCpp\runtime\state.json
 std::filesystem::path log_path();          // %LOCALAPPDATA%\PadBridgeCpp\padbridge.log
 
-bool write_json_atomic(const std::filesystem::path& path, const json::Value& val);
+bool write_json_atomic(const std::filesystem::path& path, const json::Value& val, bool write_through = true);
 json::Value read_json_file(const std::filesystem::path& path);
 
 AppSettings load_settings();

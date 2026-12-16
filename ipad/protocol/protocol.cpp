@@ -146,17 +146,22 @@ bool Deframer::feed(const uint8_t* data, size_t len,
     if (len > 0) {
         buf_.insert(buf_.end(), data, data + len);
     }
-    while (buf_.size() >= 4) {
-        uint32_t n = read_be32(buf_.data());
+    size_t offset = 0;
+    while (buf_.size() - offset >= 4) {
+        uint32_t n = read_be32(buf_.data() + offset);
         if (n == 0 || n >= MAX_INBOUND) {
             if (err) *err = "bad inbound frame length: " + std::to_string(n);
             return false;
         }
-        if (buf_.size() < 4 + n) {
+        if (buf_.size() - offset < 4 + n) {
             break;
         }
-        out_frames.emplace_back(buf_.begin() + 4, buf_.begin() + 4 + n);
-        buf_.erase(buf_.begin(), buf_.begin() + 4 + n);
+        out_frames.emplace_back(buf_.begin() + offset + 4, buf_.begin() + offset + 4 + n);
+        offset += 4 + n;
+    }
+    if (offset > 0) {
+        if (offset == buf_.size()) buf_.clear();
+        else buf_.erase(buf_.begin(), buf_.begin() + static_cast<std::ptrdiff_t>(offset));
     }
     return true;
 }
